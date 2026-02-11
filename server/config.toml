@@ -1,0 +1,3 @@
+shared_secret = "upserve-default-password-change!"
+port = 6242
+debug = true

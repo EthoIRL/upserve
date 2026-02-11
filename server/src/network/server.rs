@@ -58,7 +58,7 @@ pub fn start_listening(ip: IpAddr, port: u16, server_state: Arc<State<ServerConf
 fn handle_client(mut stream: TcpStream, server_state: &Arc<State<ServerConfig>>) {
     let mut buffer: [u8; 4] = [0u8; 4];
     let mut packet = HeaderPacket::default();
-    
+
     let mut packet_sequence: u64 = 0;
 
     let peer_address = match stream.peer_addr() {
@@ -75,7 +75,7 @@ fn handle_client(mut stream: TcpStream, server_state: &Arc<State<ServerConfig>>)
         if !server_state.running.load(Ordering::Relaxed) {
             return;
         }
-        
+
         if let Err(err) = HeaderPacket::read(&mut packet, &mut stream, &mut buffer) {
             if err.kind() == ErrorKind::WouldBlock {
                 thread::sleep(Duration::from_millis(10));
@@ -102,21 +102,21 @@ fn handle_client(mut stream: TcpStream, server_state: &Arc<State<ServerConfig>>)
         if let Ok(decrypt_data) = &server_state.cipher.decrypt(&nonce, packet_payload) {
             let now = Utc::now()
                 .timestamp_millis();
-            
+
             let packet_time = packet.challenge.timestamp
                 .checked_sub(now).
                 unwrap_or(i64::MAX);
-            
+
             if packet_time.abs() > DO_NOT_ACCEPT_MS {
                 return;
             }
-            
+
             if (packet_sequence + 1) != packet.challenge.packet_sequence {
                 warn!("Packet sequence mismatch! (Server: {}+1?, Client: {})", packet_sequence, packet.challenge.packet_sequence);
                 return;
             }
             packet_sequence += 1;
-            
+
             // TODO Handle packet data!
         }
 
