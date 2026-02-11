@@ -1,0 +1,70 @@
+use serde::{Deserialize, Serialize};
+
+pub trait GenericPacket {
+    const ID: u8;
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct ListPacket<'k> {
+    #[serde(borrow)]
+    contents: Vec<Content<'k>>
+}
+
+impl<'k> GenericPacket for ListPacket<'k> {
+    const ID: u8 = 0x01;
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct UploadPacket<'k> {
+    #[serde(borrow)]
+    content: Content<'k>,
+
+    file_hash: u64,
+
+    chunk: u32,
+    total_chunks: u32,
+    chunk_hash: u64,
+
+    chunk_data: Vec<u8>
+}
+
+impl<'k> GenericPacket for UploadPacket<'k> {
+    const ID: u8 = 0x02;
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct DeletePacket<'k> {
+    pub id: Option<[u8; 3]>,
+
+    // Lossy, may not work if duplicate names are present
+    pub name: Option<&'k str>
+}
+
+impl<'k> GenericPacket for DeletePacket<'k> {
+    const ID: u8 = 0x03;
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Content<'k> {
+    pub id: [u8; 3],
+    pub name: &'k str,
+    pub ext: &'k str,
+    pub size: u32,
+    pub length: Option<u32>,
+    pub metadata: Option<MetaData>,
+    pub r#type: ContentType,
+    pub upload_date: i64
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum ContentType {
+    Video,
+    Image,
+    Other
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct MetaData {
+    pub width: Option<u32>,
+    pub height: Option<u32>
+}
