@@ -99,25 +99,33 @@ fn handle_client(mut stream: TcpStream, server_state: &Arc<State<ServerConfig>>)
             aad: &packet.challenge.encode(),
         };
 
-        if let Ok(decrypt_data) = &server_state.cipher.decrypt(&nonce, packet_payload) {
-            let now = Utc::now()
-                .timestamp_millis();
+        match &server_state.cipher.decrypt(&nonce, packet_payload) {
+            Err(err) => {
+                warn!("Failed to decrypt client packet payload! (Corruption, or malicious intent?) ignoring.");
+                warn!("{:#?}", err);
+                continue;
+            },
+            Ok(decrypted_data) => {
+                // I'm assuming if the data was decrypted successfully this also authenticates the AAD Message.
 
-            let packet_time = packet.challenge.timestamp
-                .checked_sub(now).
-                unwrap_or(i64::MAX);
+                let now = Utc::now()
+                    .timestamp_millis();
 
-            if packet_time.abs() > DO_NOT_ACCEPT_MS {
-                return;
+                let packet_time = packet.challenge.timestamp
+                    .checked_sub(now).
+                    unwrap_or(i64::MAX);
+
+                if packet_time.abs() > DO_NOT_ACCEPT_MS {
+                    return;
+                }
+
+                if (packet_sequence + 1) != packet.challenge.packet_sequence {
+                    warn!("Packet sequence mismatch! (Server: {}+1?, Client: {})", packet_sequence, packet.challenge.packet_sequence);
+                    return;
+                }
+                packet_sequence += 1;
+
             }
-
-            if (packet_sequence + 1) != packet.challenge.packet_sequence {
-                warn!("Packet sequence mismatch! (Server: {}+1?, Client: {})", packet_sequence, packet.challenge.packet_sequence);
-                return;
-            }
-            packet_sequence += 1;
-
-            // TODO Handle packet data!
         }
 
         // let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
