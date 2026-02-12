@@ -11,6 +11,7 @@ use thiserror::Error;
 use tracing::{info, warn};
 use proto::data::config::ServerConfig;
 use proto::data::state::State;
+use proto::packets::generic::generic::{DeletePacket, GenericPacket, ListPacket, UploadPacket};
 use proto::packets::packet::{HeaderPacket};
 
 // After 250ms in between sending and receiving has passed do not accept packet
@@ -125,6 +126,21 @@ fn handle_client(mut stream: TcpStream, server_state: &Arc<State<ServerConfig>>)
                 }
                 packet_sequence += 1;
 
+                match packet.id {
+                    ListPacket::ID => {
+                        todo!()
+                    },
+                    UploadPacket::ID => {
+                        todo!()
+                    },
+                    DeletePacket::ID => {
+                        todo!()
+                    },
+                    id => {
+                        warn!("Received unknown packet from client! (ID: {})", id);
+                        continue;
+                    }
+                }
             }
         }
 
