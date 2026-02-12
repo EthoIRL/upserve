@@ -36,6 +36,9 @@ pub struct ServerConfig {
     pub ip: Option<IpAddr>,
     pub port: u16,
 
+    // Location to database e.g. /data/upserve/content.db
+    pub database_location: Option<PathBuf>,
+
     pub debug: bool,
 }
 

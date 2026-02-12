@@ -1,1 +1,1 @@
-mod generic;
+pub mod generic;
