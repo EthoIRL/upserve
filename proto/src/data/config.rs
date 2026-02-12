@@ -48,6 +48,7 @@ impl Default for ServerConfig {
             shared_secret: String::from("upserve-default-password-change!"),
             ip: None,
             port: 6242,
+            database_location: None,
             debug: true
         }
     }

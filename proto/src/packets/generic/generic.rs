@@ -1,10 +1,11 @@
+use bitcode::{Decode, Encode};
 use serde::{Deserialize, Serialize};
 
 pub trait GenericPacket {
     const ID: u8;
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Decode, Encode)]
 pub struct ListPacket<'k> {
     #[serde(borrow)]
     contents: Vec<Content<'k>>
@@ -14,7 +15,7 @@ impl<'k> GenericPacket for ListPacket<'k> {
     const ID: u8 = 0x01;
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Decode, Encode)]
 pub struct UploadPacket<'k> {
     #[serde(borrow)]
     content: Content<'k>,
@@ -32,7 +33,7 @@ impl<'k> GenericPacket for UploadPacket<'k> {
     const ID: u8 = 0x02;
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Decode, Encode)]
 pub struct DeletePacket<'k> {
     pub id: Option<[u8; 3]>,
 
@@ -44,7 +45,7 @@ impl<'k> GenericPacket for DeletePacket<'k> {
     const ID: u8 = 0x03;
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Decode, Encode)]
 pub struct Content<'k> {
     pub id: [u8; 3],
     pub name: &'k str,
@@ -56,14 +57,14 @@ pub struct Content<'k> {
     pub upload_date: i64
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Decode, Encode)]
 pub enum ContentType {
     Video,
     Image,
     Other
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Decode, Encode)]
 pub struct MetaData {
     pub width: Option<u32>,
     pub height: Option<u32>

@@ -11,6 +11,7 @@ use proto::data::state::State;
 use crate::network::server;
 
 pub mod network;
+mod data;
 
 fn main() {
     tracing::subscriber::set_global_default(FmtSubscriber::new())
