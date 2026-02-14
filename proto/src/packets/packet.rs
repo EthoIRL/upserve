@@ -69,6 +69,8 @@ impl HeaderPacket {
             stream.write_all(&self.data)?;
         }
         
+        stream.write_all(&self.challenge.encode())?;
+        
         stream.flush()?;
         
         Ok(())
