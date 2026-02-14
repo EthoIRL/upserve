@@ -8,7 +8,7 @@ pub trait GenericPacket {
 #[derive(Serialize, Deserialize, Decode, Encode)]
 pub struct ListPacket<'k> {
     #[serde(borrow)]
-    meta_data: Vec<ContentMetadata<'k>>
+    pub meta_data: Vec<ContentMetadata<'k>>
 }
 
 impl<'k> GenericPacket for ListPacket<'k> {
@@ -18,15 +18,15 @@ impl<'k> GenericPacket for ListPacket<'k> {
 #[derive(Serialize, Deserialize, Decode, Encode)]
 pub struct UploadPacket<'k> {
     #[serde(borrow)]
-    meta_data: ContentMetadata<'k>,
+    pub meta_data: ContentMetadata<'k>,
 
-    file_hash: u64,
+    pub file_hash: u64,
 
-    chunk: u32,
-    total_chunks: u32,
-    chunk_hash: u64,
+    pub chunk: u32,
+    pub total_chunks: u32,
+    pub chunk_hash: u64,
 
-    chunk_data: Vec<u8>
+    pub chunk_data: Vec<u8>
 }
 
 impl<'k> GenericPacket for UploadPacket<'k> {

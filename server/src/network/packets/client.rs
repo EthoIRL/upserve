@@ -25,7 +25,6 @@ pub fn handle_list_packet(stream: &mut TcpStream, data: &Vec<u8>, server_databas
         }
     };
     
-    
 }
 
 pub fn handle_upload_packet(stream: &mut TcpStream, data: &Vec<u8>, server_database: &Arc<RwLock<UpserveDatabase>>) {
