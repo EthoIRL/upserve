@@ -2,7 +2,6 @@ use std::env;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 use std::sync::Arc;
-use fjall::Database;
 use tracing::error;
 use tracing_subscriber::FmtSubscriber;
 use proto::data::config;
@@ -29,12 +28,12 @@ fn main() {
         }
     };
 
-    let database = match &config.database_location {
-        Some(location) => {
-            Database::builder(location)
-        },
-        None => Database::builder(current_directory.join("content.db"))
-    };
+    // let database = match &config.database_location {
+    //     Some(location) => {
+    //         Database::builder(location)
+    //     },
+    //     None => Database::builder(current_directory.join("content.db"))
+    // };
 
     let secret = config.shared_secret.clone();
     let server_state = Arc::new(State::new(config, secret));

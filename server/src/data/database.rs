@@ -1,28 +1,82 @@
-use fjall::{Database, Keyspace};
-use proto::packets::generic::generic::Content;
+use bitcode::{Decode, Encode};
+use proto::packets::generic::ContentMetadata;
+use std::collections::HashMap;
+use std::fs::File;
+use std::io;
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use thiserror::Error;
 
-pub struct UpserveDatabase {
-    database: Database,
-
-    content_metadata: Keyspace,
-    content_data: Keyspace
+#[derive(Default, Encode, Decode)]
+pub struct UpserveDatabase<'a> {
+    meta_data: HashMap<[u8; 3], ContentMetadata<'a>>,
+    data: HashMap<[u8; 3], Vec<Vec<u8>>>,
 }
 
-impl UpserveDatabase {
-    pub fn get_metadata(&self, id: &[u8; 3]) -> fjall::Result<Option<Content>> {
-        let Some(item) = self.content_metadata.get(id)? else {
-            return Ok(None);
-        };
+#[derive(Error, Debug)]
+pub enum LoadError {
+    /// Failed to load or open database file
+    #[error("Database failed to load or open the the file on disk! ({0})")]
+    Open(io::Error),
 
-        let mut metadata: Content = bitcode::decode(&item).expect("w");
+    /// Failed to read database file 
+    #[error("Failed to read file. Skipping ({0})")]
+    Read(io::Error),
 
+    /// Database file contains no data
+    #[error("Missing or no data present within file. Skipping ({0})")]
+    NoData(String),
 
-        // let mut song: Song = rmp_serde::from_slice(&item).expect("should deserialize");
-        // metadata.clone_into(&mut metadata.id);
-        //
-        // Ok(Some(song))
+    /// Failed to decode database file
+    #[error("Failed to decode database file. Skipping ({0})")]
+    Decode(bitcode::Error),
+}
 
+#[derive(Error, Debug)]
+pub enum SaveError {
+    /// Failed to create or truncate preexisting file 
+    #[error("Failed to create/truncate database file ({0})")]
+    CreateTruncate(io::Error),
 
-        Err(fjall::Error::InvalidVersion(None))
+    /// Failed to write to database file
+    #[error("Failed to write to database file ({0})")]
+    Write(io::Error),
+}
+
+impl<'a> UpserveDatabase<'a> {
+    pub fn load_or_new(path: PathBuf) -> Result<Self, LoadError> {
+        if !path.exists() {
+            return Ok(Self::default());
+        }
+        
+        let mut database_file = File::open(&path)
+            .map_err(|err| LoadError::Open(err))?;
+
+        let mut database_data: Vec<u8> = Vec::new();
+        let size = database_file
+            .read_to_end(&mut database_data)
+            .map_err(|err| LoadError::Read(err))?;
+
+        if size == 0 {
+            return Err(LoadError::NoData(path.display().to_string()));
+        }
+
+        let database: UpserveDatabase<'a> = bitcode::decode(Box::leak(Box::new(database_data)))
+            .map_err(|err| LoadError::Decode(err))?;
+        
+        Ok(database)
+    }
+    
+    pub fn save(&self, path: PathBuf) -> Result<(), SaveError> {
+        let encoded_data = bitcode::encode(self);
+
+        let mut database_file = File::create(path)
+            .map_err(|err| SaveError::CreateTruncate(err))?;
+
+        database_file
+            .write_all(&encoded_data)
+            .map_err(|err| SaveError::Write(err))?;
+        
+        Ok(())
     }
 }

@@ -5,14 +5,14 @@ use std::sync::atomic::Ordering;
 use std::{io, thread};
 use std::time::Duration;
 use aes_gcm::aead::{Aead, Payload};
-use aes_gcm::{Nonce};
+use aes_gcm::Nonce;
 use chrono::Utc;
 use thiserror::Error;
 use tracing::{info, warn};
 use proto::data::config::ServerConfig;
 use proto::data::state::State;
-use proto::packets::generic::generic::{DeletePacket, GenericPacket, ListPacket, UploadPacket};
-use proto::packets::packet::{HeaderPacket};
+use proto::packets::generic::{DeletePacket, ListPacket, UploadPacket, GenericPacket};
+use proto::packets::packet::HeaderPacket;
 
 // After 250ms in between sending and receiving has passed do not accept packet
 const DO_NOT_ACCEPT_MS: i64 = 250;
@@ -143,19 +143,5 @@ fn handle_client(mut stream: TcpStream, server_state: &Arc<State<ServerConfig>>)
                 }
             }
         }
-
-        // let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
-
-        // match Packet::parse(packet_header.id, &packet_data) {
-        //     Err(err) => {
-        //         warn!("Failed to parse packet ({})", err);
-        //     },
-        //     Ok(packet) => {
-        //         match &packet {
-        //             Packet::ObjectAdd(add) => add.handle(&server_state, &mut stream),
-        //             Packet::ProtoHandshake(handshake) => handshake.handle(&server_state, &mut stream)
-        //         }
-        //     }
-        // }
     }
 }
