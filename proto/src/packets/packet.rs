@@ -36,6 +36,7 @@ impl HeaderPacket {
             }
         }
     }
+
     pub fn read(&mut self, stream: &mut TcpStream, length_buffer: &mut [u8; 4]) -> Result<(), io::Error> {
         stream.read_exact(length_buffer)?;
         let data_length = u32::from_le_bytes(*length_buffer);

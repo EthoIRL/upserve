@@ -94,7 +94,6 @@ fn handle_client(mut stream: TcpStream, server_state: &Arc<State<ServerConfig>>,
             return;
         }
 
-
         let nonce = Nonce::from_slice(&packet.nonce);
 
         let packet_payload = Payload {

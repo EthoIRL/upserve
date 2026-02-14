@@ -140,6 +140,7 @@ version = "0.1.0"
 dependencies = [
  "aes",
  "aes-gcm",
+ "bitcode",
  "chrono",
  "proto",
  "sha2",
