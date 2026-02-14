@@ -8,6 +8,7 @@ pub struct State<T: Serialize + for<'a> Deserialize<'a> + Default>  {
     pub running: AtomicBool,
     pub config: T,
 
+    pub send_sequence: AtomicU64,
     pub nonce_sequence: AtomicU64,
     pub cipher: Aes256Gcm
 }
@@ -25,6 +26,7 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
         State {
             running: AtomicBool::new(true),
             config,
+            send_sequence: AtomicU64::new(0),
             nonce_sequence: AtomicU64::new(0),
             cipher
         }
@@ -37,5 +39,9 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
         nonce_data[4..].copy_from_slice(&nonce_sequence.to_le_bytes());
         
         nonce_data
+    }
+
+    pub fn generate_packet_sequence(&self) -> u64 {
+        self.send_sequence.fetch_add(1, Ordering::Relaxed)
     }
 }

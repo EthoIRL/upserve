@@ -25,6 +25,17 @@ impl Default for HeaderPacket {
 }
 
 impl HeaderPacket {
+    pub fn new(id: u8, nonce: [u8; 12], data: Vec<u8>, packet_sequence: u64) -> Self {
+        Self {
+            id,
+            nonce,
+            data,
+            challenge: Challenge {
+                timestamp: Utc::now().timestamp_millis(),
+                packet_sequence,
+            }
+        }
+    }
     pub fn read(&mut self, stream: &mut TcpStream, length_buffer: &mut [u8; 4]) -> Result<(), io::Error> {
         stream.read_exact(length_buffer)?;
         let data_length = u32::from_le_bytes(*length_buffer);

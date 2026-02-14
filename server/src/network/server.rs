@@ -128,7 +128,7 @@ fn handle_client(mut stream: TcpStream, server_state: &Arc<State<ServerConfig>>,
                 }
                 packet_sequence += 1;
 
-                handle_client_packet(&mut stream, packet.id, decrypted_data, &server_database);
+                handle_client_packet(&mut stream, packet.id, decrypted_data, &server_state, &server_database);
             }
         }
     }

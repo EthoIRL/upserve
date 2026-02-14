@@ -45,7 +45,7 @@ impl<'k> GenericPacket for DeletePacket<'k> {
     const ID: u8 = 0x03;
 }
 
-#[derive(Serialize, Deserialize, Decode, Encode)]
+#[derive(Serialize, Deserialize, Decode, Encode, Clone)]
 pub struct ContentMetadata<'k> {
     pub id: [u8; 3],
     pub name: &'k str,
@@ -57,14 +57,14 @@ pub struct ContentMetadata<'k> {
     pub upload_date: i64
 }
 
-#[derive(Serialize, Deserialize, Decode, Encode)]
+#[derive(Serialize, Deserialize, Decode, Encode, Clone)]
 pub enum ContentType {
     Video,
     Image,
     Other
 }
 
-#[derive(Serialize, Deserialize, Decode, Encode)]
+#[derive(Serialize, Deserialize, Decode, Encode, Clone)]
 pub struct MetaData {
     pub width: Option<u32>,
     pub height: Option<u32>
