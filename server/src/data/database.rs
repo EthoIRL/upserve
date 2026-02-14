@@ -15,6 +15,10 @@ pub struct UpserveDatabase<'a> {
 
 #[derive(Error, Debug)]
 pub enum LoadError {
+    /// Failed to configure database path
+    #[error("Path is not correct or is badly set!")]
+    BadPath,
+    
     /// Failed to load or open database file
     #[error("Database failed to load or open the the file on disk! ({0})")]
     Open(io::Error),
@@ -44,9 +48,13 @@ pub enum SaveError {
 }
 
 impl<'a> UpserveDatabase<'a> {
-    pub fn load_or_new(path: PathBuf) -> Result<Self, LoadError> {
+    pub fn load_or_new(path: &PathBuf) -> Result<Self, LoadError> {
         if !path.exists() {
             return Ok(Self::default());
+        }
+        
+        if !path.is_file() {
+            return Err(LoadError::BadPath);
         }
         
         let mut database_file = File::open(&path)
@@ -67,7 +75,7 @@ impl<'a> UpserveDatabase<'a> {
         Ok(database)
     }
     
-    pub fn save(&self, path: PathBuf) -> Result<(), SaveError> {
+    pub fn save(&self, path: &PathBuf) -> Result<(), SaveError> {
         let encoded_data = bitcode::encode(self);
 
         let mut database_file = File::create(path)

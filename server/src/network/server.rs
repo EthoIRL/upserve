@@ -1,6 +1,6 @@
 use std::io::ErrorKind;
 use std::net::{IpAddr, TcpListener, TcpStream};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::sync::atomic::Ordering;
 use std::{io, thread};
 use std::time::Duration;
@@ -11,8 +11,9 @@ use thiserror::Error;
 use tracing::{info, warn};
 use proto::data::config::ServerConfig;
 use proto::data::state::State;
-use proto::packets::generic::{DeletePacket, ListPacket, UploadPacket, GenericPacket};
 use proto::packets::packet::HeaderPacket;
+use crate::data::database::UpserveDatabase;
+use crate::network::packets::client::handle_client_packet;
 
 // After 250ms in between sending and receiving has passed do not accept packet
 const DO_NOT_ACCEPT_MS: i64 = 250;
@@ -25,7 +26,7 @@ pub enum ServerStartError {
     Unknown,
 }
 
-pub fn start_listening(ip: IpAddr, port: u16, server_state: Arc<State<ServerConfig>>) -> Result<(), ServerStartError> {
+pub fn start_listening(ip: IpAddr, port: u16, server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase<'static>>>) -> Result<(), ServerStartError> {
     let listener = TcpListener::bind((ip, port))?;
     listener.set_nonblocking(true)?;
 
@@ -39,9 +40,10 @@ pub fn start_listening(ip: IpAddr, port: u16, server_state: Arc<State<ServerConf
 
         match listener.accept() {
             Ok((stream, _)) => {
+                let server_database_clone = server_database.clone();
                 let server_state = server_state.clone();
                 thread::spawn(move || {
-                    handle_client(stream, &server_state);
+                    handle_client(stream, &server_state, server_database_clone);
                 });
             },
             Err(err) => {
@@ -56,7 +58,7 @@ pub fn start_listening(ip: IpAddr, port: u16, server_state: Arc<State<ServerConf
     }
 }
 
-fn handle_client(mut stream: TcpStream, server_state: &Arc<State<ServerConfig>>) {
+fn handle_client(mut stream: TcpStream, server_state: &Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>) {
     let mut buffer: [u8; 4] = [0u8; 4];
     let mut packet = HeaderPacket::default();
 
@@ -126,21 +128,7 @@ fn handle_client(mut stream: TcpStream, server_state: &Arc<State<ServerConfig>>)
                 }
                 packet_sequence += 1;
 
-                match packet.id {
-                    ListPacket::ID => {
-                        todo!()
-                    },
-                    UploadPacket::ID => {
-                        todo!()
-                    },
-                    DeletePacket::ID => {
-                        todo!()
-                    },
-                    id => {
-                        warn!("Received unknown packet from client! (ID: {})", id);
-                        continue;
-                    }
-                }
+                handle_client_packet(&mut stream, packet.id, decrypted_data, &server_database);
             }
         }
     }

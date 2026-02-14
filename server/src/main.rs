@@ -1,16 +1,16 @@
 use std::env;
 use std::net::{IpAddr, Ipv4Addr};
-use std::path::PathBuf;
-use std::sync::Arc;
-use tracing::error;
+use std::sync::{Arc, RwLock};
+use tracing::{error, info};
 use tracing_subscriber::FmtSubscriber;
 use proto::data::config;
 use proto::data::config::ServerConfig;
 use proto::data::state::State;
+use crate::data::database::{UpserveDatabase};
 use crate::network::server;
 
 pub mod network;
-mod data;
+pub mod data;
 
 fn main() {
     tracing::subscriber::set_global_default(FmtSubscriber::new())
@@ -28,12 +28,20 @@ fn main() {
         }
     };
 
-    // let database = match &config.database_location {
-    //     Some(location) => {
-    //         Database::builder(location)
-    //     },
-    //     None => Database::builder(current_directory.join("content.db"))
-    // };
+    let database = match &config.database_location {
+        Some(location) => {
+            UpserveDatabase::load_or_new(location)
+        },
+        None => UpserveDatabase::load_or_new(&current_directory.join("content.db"))
+    };
+    
+    let database = match database {
+        Ok(database) => Arc::new(RwLock::new(database)),
+        Err(err) => {
+            info!("Failed to create or load database! ({})", err);
+            return;
+        }
+    };
 
     let secret = config.shared_secret.clone();
     let server_state = Arc::new(State::new(config, secret));
@@ -43,7 +51,7 @@ fn main() {
     let ip = server_state.config.ip.unwrap_or_else(|| IpAddr::V4(Ipv4Addr::UNSPECIFIED));
     let port = server_state.config.port.clone();
 
-    if let Err(_) = server::start_listening(ip.clone(), port, server_state) {
+    if let Err(_) = server::start_listening(ip.clone(), port, server_state, database.clone()) {
         error!("failed to start server listen (IP: {}, Port: {})", ip, port);
         return;
     }

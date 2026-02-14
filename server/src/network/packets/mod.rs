@@ -1,3 +1,1 @@
-mod list;
-mod upload;
-mod delete;
+pub mod client;
