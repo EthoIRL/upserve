@@ -50,13 +50,14 @@ impl HeaderPacket {
             return Err(io::Error::new(ErrorKind::FileTooLarge, "Inbound packet requested data length was too large!"));
         }
 
-        stream.read_exact(&mut [self.id])?;
+        stream.read_exact(slice::from_mut(&mut self.id))?;
         stream.read_exact(&mut self.nonce)?;
 
         let mut buffer = vec![0u8; data_length as usize];
         if data_length > 0 {
             stream.read_exact(&mut buffer)?;
         }
+        self.data = buffer;
         
         self.challenge = Challenge::extract(stream)?;
         
@@ -64,9 +65,9 @@ impl HeaderPacket {
     }
     
     pub fn send(&self, stream: &mut TcpStream) -> Result<(), io::Error> {
-        let packet_length = u32::to_le_bytes(self.data.len() as u32);
+        let data_length = u32::to_le_bytes(self.data.len() as u32);
         
-        stream.write_all(&packet_length)?;
+        stream.write_all(&data_length)?;
         stream.write_all(&[self.id])?;
         stream.write_all(&self.nonce)?;
         
