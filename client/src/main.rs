@@ -1,13 +1,12 @@
 use std::{env, fs, thread};
 use std::sync::Arc;
 use std::time::Duration;
-use tracing::{error, warn};
+use tracing::{error, info, warn};
 use tracing_subscriber::FmtSubscriber;
 use proto::data::config;
 use proto::data::config::ClientConfig;
 use proto::data::state::State;
 use proto::packets::generic::{GenericPacket, ListPacket};
-use proto::packets::packet::HeaderPacket;
 use crate::network::client;
 
 mod network;
@@ -52,14 +51,12 @@ fn main() {
         }
     };
 
-    thread::sleep(Duration::from_secs(5));
+    thread::sleep(Duration::from_secs(1));
 
-    println!("sending packet!");
-    let packet = HeaderPacket::new(ListPacket::ID, client_state.generate_nonce(), Vec::new(), client_state.generate_packet_sequence());
-
-    if let Err(err) = packet.send(&mut stream) {
+    info!("sending test list packet!");
+    if let Err(err) = client_state.send_packet(&mut stream, ListPacket::ID, Vec::new()) {
         warn!("Failed to send list packet! ({})", err);
-    }
+    };
  
-    thread::sleep(Duration::from_secs(10));
+    thread::sleep(Duration::from_secs(5));
 }
