@@ -15,3 +15,4 @@ aes-gcm = "0.10.3"
 ctrlc = "3.5.1"
 chrono = { version = "0.4.43", default-features = false, features = ["std", "now"] }
 hex = "0.4.3"
+rand = { version = "0.10.0", default-features = false, features = ["std", "std_rng", "sys_rng"] }
