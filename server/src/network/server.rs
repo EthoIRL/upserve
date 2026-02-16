@@ -8,7 +8,7 @@ use aes_gcm::aead::{Aead, Payload};
 use aes_gcm::Nonce;
 use chrono::Utc;
 use thiserror::Error;
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 use proto::data::config::ServerConfig;
 use proto::data::state::State;
 use proto::packets::packet::HeaderPacket;
@@ -119,11 +119,12 @@ fn handle_client(mut stream: TcpStream, server_state: &Arc<State<ServerConfig>>,
                     unwrap_or(i64::MAX);
 
                 if packet_time.abs() > DO_NOT_ACCEPT_MS {
+                    error!("Packet took way too long; Replay attack or malformed packet? disconnecting...");
                     return;
                 }
 
-                if (packet_sequence + 1) != packet.challenge.packet_sequence {
-                    warn!("Packet sequence mismatch! (Server: {}+1?, Client: {})", packet_sequence, packet.challenge.packet_sequence);
+                if packet_sequence != packet.challenge.packet_sequence {
+                    error!("Packet sequence mismatch! (Server: {}, Client: {}?), disconnecting...", packet_sequence, packet.challenge.packet_sequence);
                     return;
                 }
                 packet_sequence += 1;
