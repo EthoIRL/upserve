@@ -1,4 +1,5 @@
-use std::io;
+use std::fmt::{Display, Formatter};
+use std::{io, slice};
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use chrono::Utc;
@@ -21,6 +22,13 @@ impl Default for HeaderPacket {
             data: Vec::new(),
             challenge: Challenge::default()
         }
+    }
+}
+
+impl Display for HeaderPacket {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Id: {}, Nonce: {}, Data Length: {}, Data: {}, ", self.id, hex::encode_upper(self.nonce), self.data.len(), hex::encode_upper(&self.data))?;
+        self.challenge.fmt(f)
     }
 }
 
@@ -77,6 +85,7 @@ impl HeaderPacket {
     }
 }
 
+#[derive(Debug)]
 pub struct Challenge {
     pub timestamp: i64,
     pub packet_sequence: u64
@@ -88,6 +97,12 @@ impl Default for Challenge {
             timestamp: i64::MAX,
             packet_sequence: u64::MAX
         }
+    }
+}
+
+impl Display for Challenge {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Timestamp: {}, Sequence: {}", self.timestamp, self.packet_sequence)
     }
 }
 
