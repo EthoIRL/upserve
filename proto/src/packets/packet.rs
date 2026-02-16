@@ -33,15 +33,12 @@ impl Display for HeaderPacket {
 }
 
 impl HeaderPacket {
-    pub fn new(id: u8, nonce: [u8; 12], data: Vec<u8>, packet_sequence: u64) -> Self {
+    pub fn new(id: u8, nonce: [u8; 12], data: Vec<u8>, challenge: Challenge) -> Self {
         Self {
             id,
             nonce,
             data,
-            challenge: Challenge {
-                timestamp: Utc::now().timestamp_millis(),
-                packet_sequence,
-            }
+            challenge
         }
     }
 
@@ -107,6 +104,13 @@ impl Display for Challenge {
 }
 
 impl Challenge {
+    pub fn new(packet_sequence: u64) -> Self {
+        Self {
+            timestamp: Utc::now().timestamp_millis(),
+            packet_sequence,
+        }
+    }
+    
     pub fn extract(stream: &mut TcpStream) -> Result<Challenge, io::Error> {
         let mut buffer: [u8; 8] = [0u8; 8];
         
