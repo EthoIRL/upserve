@@ -1,10 +1,15 @@
+use std::io;
+use std::net::TcpStream;
 use aes::cipher::KeyInit;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use aes_gcm::{Aes256Gcm, Key};
+use aes_gcm::{Aes256Gcm, Error, Key, Nonce};
+use aes_gcm::aead::{Aead, Payload};
 use rand::Rng;
 use rand::rngs::StdRng;
+use thiserror::Error;
+use crate::packets::packet::{Challenge, HeaderPacket};
 
 pub struct State<T: Serialize + for<'a> Deserialize<'a> + Default>  {
     pub running: AtomicBool,
@@ -47,6 +52,20 @@ impl AtomicNonce {
     } 
 }
 
+#[derive(Error, Debug)]
+pub enum SendError {
+    #[error("Failed to send data over the network ({0})")]
+    Network(#[from] io::Error),
+    #[error("Failed to encrypt data")]
+    Crypto
+}
+
+impl From<aes_gcm::Error> for SendError {
+    fn from(_: Error) -> Self {
+        Self::Crypto
+    }
+}
+
 impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
     pub fn new(config: T, shared_secret: String) -> Self {
         let mut sha_hasher = Sha256::new();
@@ -64,6 +83,25 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
             atomic_nonce: AtomicNonce::new(),
             cipher
         }
+    }
+    
+    pub fn send_packet(&self, stream: &mut TcpStream, packet_id: u8, packet_data: Vec<u8>) -> Result<(), SendError> {
+        let nonce_bytes = &self.atomic_nonce.generate();
+        let nonce = Nonce::from_slice(nonce_bytes);
+        
+        let challenge = Challenge::new(self.generate_packet_sequence());
+
+        let packet_payload = Payload {
+            msg: &packet_data,
+            aad: &challenge.encode(),
+        };
+        
+        let encrypted_data = self.cipher.encrypt(&nonce, packet_payload)?;
+        
+        HeaderPacket::new(packet_id, *nonce_bytes, encrypted_data, challenge)
+            .send(stream)?;
+        
+        Ok(())
     }
 
     pub fn generate_packet_sequence(&self) -> u64 {
