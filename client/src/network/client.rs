@@ -66,6 +66,8 @@ pub fn client_listener(mut stream: TcpStream, client_state: Arc<State<ClientConf
             return;
         }
 
+        info!("Incoming: [{}]", packet);
+
         let nonce = Nonce::from_slice(&packet.nonce);
 
         let packet_payload = Payload {
@@ -74,9 +76,8 @@ pub fn client_listener(mut stream: TcpStream, client_state: Arc<State<ClientConf
         };
 
         match &client_state.cipher.decrypt(&nonce, packet_payload) {
-            Err(err) => {
+            Err(_) => {
                 warn!("Failed to decrypt client packet payload! (Corruption, or malicious intent?) ignoring.");
-                warn!("{:#?}", err);
                 continue;
             },
             Ok(decrypted_data) => {

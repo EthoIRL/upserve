@@ -94,6 +94,8 @@ fn handle_client(mut stream: TcpStream, server_state: &Arc<State<ServerConfig>>,
             return;
         }
 
+        info!("Incoming: [{}]", packet);
+        
         let nonce = Nonce::from_slice(&packet.nonce);
 
         let packet_payload = Payload {
@@ -102,9 +104,8 @@ fn handle_client(mut stream: TcpStream, server_state: &Arc<State<ServerConfig>>,
         };
 
         match &server_state.cipher.decrypt(&nonce, packet_payload) {
-            Err(err) => {
-                warn!("Failed to decrypt client packet payload! (Corruption, or malicious intent?) ignoring.");
-                warn!("{:#?}", err);
+            Err(_) => {
+                warn!("Failed to decrypt client packet payload! (Corruption, or malicious intent unknown?) ignoring.");
                 continue;
             },
             Ok(decrypted_data) => {
