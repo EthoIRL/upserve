@@ -13,3 +13,4 @@ sha2 = "0.10.9"
 aes-gcm = "0.10.3"
 chrono = { version = "0.4.43", default-features = false, features = ["std", "now"] }
 bitcode = "0.6.9"
+xxhash-rust = { version = "0.8.15", features = ["xxh3", "const_xxh3"] }
