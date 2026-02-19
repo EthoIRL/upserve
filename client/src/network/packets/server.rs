@@ -5,7 +5,7 @@ use proto::data::config::ClientConfig;
 use proto::data::state::State;
 use proto::packets::generic::{DeletePacket, GenericPacket, ListPacket, UploadPacket};
 
-pub fn handle_server_packet(stream: &mut TcpStream, id: u8, data: &Vec<u8>, state: &Arc<State<ClientConfig>>) {
+pub fn handle_server_packet(stream: &mut TcpStream, id: u8, data: Vec<u8>, state: &Arc<State<ClientConfig>>) {
     match id {
         ListPacket::ID => handle_list_packet(stream, data, &state),
         UploadPacket::ID => handle_upload_packet(stream, data, &state),
@@ -17,8 +17,8 @@ pub fn handle_server_packet(stream: &mut TcpStream, id: u8, data: &Vec<u8>, stat
     }
 }
 
-pub fn handle_list_packet(stream: &mut TcpStream, data: &Vec<u8>, state: &Arc<State<ClientConfig>>) {
-    let list_packet: ListPacket = match bitcode::decode::<ListPacket>(data) {
+pub fn handle_list_packet(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<ClientConfig>>) {
+    let list_packet: ListPacket = match bitcode::decode::<ListPacket>(&data) {
         Ok(list_packet) => list_packet,
         Err(err) => {
             warn!("Failed to decode list packet ({})", err);
@@ -27,8 +27,8 @@ pub fn handle_list_packet(stream: &mut TcpStream, data: &Vec<u8>, state: &Arc<St
     };
 }
 
-pub fn handle_upload_packet(stream: &mut TcpStream, data: &Vec<u8>, state: &Arc<State<ClientConfig>>) {
-    let upload_packet: UploadPacket = match bitcode::decode::<UploadPacket>(data) {
+pub fn handle_upload_packet(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<ClientConfig>>) {
+    let upload_packet: UploadPacket = match bitcode::decode::<UploadPacket>(&data) {
         Ok(upload_packet) => upload_packet,
         Err(err) => {
             warn!("Failed to decode list packet ({})", err);
@@ -37,8 +37,8 @@ pub fn handle_upload_packet(stream: &mut TcpStream, data: &Vec<u8>, state: &Arc<
     };
 }
 
-pub fn handle_delete_packet(stream: &mut TcpStream, data: &Vec<u8>, state: &Arc<State<ClientConfig>>) {
-    let delete_packet: DeletePacket = match bitcode::decode::<DeletePacket>(data) {
+pub fn handle_delete_packet(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<ClientConfig>>) {
+    let delete_packet: DeletePacket = match bitcode::decode::<DeletePacket>(&data) {
         Ok(delete_packet) => delete_packet,
         Err(err) => {
             warn!("Failed to decode list packet ({})", err);
