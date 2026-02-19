@@ -1,7 +1,6 @@
 use std::{io, thread};
 use std::io::ErrorKind;
 use std::net::TcpStream;
-use std::sync::Arc;
 use aes::cipher::KeyInit;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -13,6 +12,7 @@ use chrono::Utc;
 use rand::Rng;
 use rand::rngs::StdRng;
 use thiserror::Error;
+use tracing::{info, warn};
 use crate::packets::packet::{Challenge, HeaderPacket};
 
 pub struct State<T: Serialize + for<'a> Deserialize<'a> + Default> {
@@ -194,6 +194,43 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
                 *packet_sequence += 1;
 
                 Ok(decrypted_data)
+            }
+        }
+    }
+
+    pub fn generic_connection<H>(&self, mut stream: TcpStream, mut handle: H)
+    where
+        H: FnMut(&mut TcpStream, u8, Vec<u8>) + Send + Sync
+    {
+        let mut buffer: [u8; 4] = [0u8; 4];
+        let mut packet = HeaderPacket::default();
+
+        let mut packet_sequence: u64 = 0;
+
+        let peer_address = match stream.peer_addr() {
+            Ok(addr) => addr.ip(),
+            Err(err) => {
+                warn!("Failed to get peer_addr, closing connection. ({})", err);
+                return
+            },
+        };
+
+        info!("Client connected [{}]", peer_address);
+
+        loop {
+            match self.poll_packet(&mut stream, &mut buffer, &mut packet, &mut packet_sequence) {
+                Ok(data) => handle(&mut stream, packet.id, data),
+                Err(err) => {
+                    match err {
+                        PollError::IoBlock => {
+                            continue;
+                        },
+                        generic => {
+                            warn!("{}", generic);
+                            return;
+                        }
+                    }
+                }
             }
         }
     }

@@ -1,5 +1,5 @@
 use std::io::ErrorKind;
-use std::net::{IpAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, TcpListener};
 use std::sync::{Arc, RwLock};
 use std::sync::atomic::Ordering;
 use std::{io, thread};
@@ -7,8 +7,7 @@ use std::time::Duration;
 use thiserror::Error;
 use tracing::{error, info, warn};
 use proto::data::config::ServerConfig;
-use proto::data::state::{PollError, State};
-use proto::packets::packet::HeaderPacket;
+use proto::data::state::{State};
 use crate::data::database::UpserveDatabase;
 use crate::network::packets::client::handle_client_packet;
 
@@ -37,7 +36,9 @@ pub fn start_listening(ip: IpAddr, port: u16, server_state: Arc<State<ServerConf
                 let server_database_clone = server_database.clone();
                 let server_state = server_state.clone();
                 thread::spawn(move || {
-                    handle_connection(stream, &server_state, server_database_clone);
+                    server_state.generic_connection(stream, |stream, id, data| {
+                        handle_client_packet(stream, id, data, &server_state, &server_database_clone);
+                    });
                 });
             },
             Err(err) => {
@@ -47,42 +48,6 @@ pub fn start_listening(ip: IpAddr, port: u16, server_state: Arc<State<ServerConf
                 }
 
                 warn!("Error accepting connection ({})", err);
-            }
-        }
-    }
-}
-
-fn handle_connection(mut stream: TcpStream, server_state: &Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>) {
-    let mut buffer: [u8; 4] = [0u8; 4];
-    let mut packet = HeaderPacket::default();
-
-    let mut packet_sequence: u64 = 0;
-
-    let peer_address = match stream.peer_addr() {
-        Ok(addr) => addr.ip(),
-        Err(err) => {
-            warn!("Failed to get peer_addr, closing connection. ({})", err);
-            return
-        },
-    };
-
-    info!("Remote client connected [{}]", peer_address);
-
-    loop {
-        match server_state.poll_packet(&mut stream, &mut buffer, &mut packet, &mut packet_sequence) {
-            Ok(data) => {
-                handle_client_packet(&mut stream, packet.id, data, &server_state, &server_database);
-            }
-            Err(err) => {
-                match err {
-                    PollError::IoBlock => {
-                        continue;
-                    },
-                    generic => {
-                        warn!("{}", generic);
-                        return;
-                    }
-                }
             }
         }
     }
