@@ -1,5 +1,6 @@
 use std::env;
 use std::net::{IpAddr, Ipv4Addr};
+use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use std::sync::atomic::Ordering;
 use tracing::{error, info};
@@ -47,25 +48,7 @@ fn main() {
     let secret = config.shared_secret.clone();
     let server_state = Arc::new(State::new(config, secret));
 
-    let database_clone = database.clone();
-    let server_state_clone = server_state.clone();
-    ctrlc::set_handler(move || {
-        info!("Shutting down gracefully...");
-        server_state_clone.running.store(false, Ordering::SeqCst);
-        let Ok(database) = database_clone.write() else {
-            error!("Failed to acquire write access to the database! (catastrophic error!)");
-            return;
-        };
-
-        info!("Files: {}", database.meta_data.len());
-
-        if let Err(err) = database.save(&current_directory.join("content.db")) {
-            error!("Failed to save database to disk! (catastrophic error!) ({})", err);
-            return;
-        };
-    }).expect("Error setting Ctrl-C handler");
-
-    // proto::setup_exit_handler(server_state.clone());
+    setup_shutdown_handler(server_state.clone(), database.clone(), current_directory.join("content.db"));
 
     let ip = server_state.config.ip.unwrap_or_else(|| IpAddr::V4(Ipv4Addr::UNSPECIFIED));
     let port = server_state.config.port.clone();
@@ -74,4 +57,22 @@ fn main() {
         error!("failed to start server listen (IP: {}, Port: {})", ip, port);
         return;
     }
+}
+
+pub fn setup_shutdown_handler(server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>, database_directory: PathBuf) {
+    ctrlc::set_handler(move || {
+        info!("Shutting down gracefully...");
+        server_state.running.store(false, Ordering::SeqCst);
+        let Ok(database) = server_database.write() else {
+            error!("Failed to acquire write access to the database! (catastrophic error!)");
+            return;
+        };
+
+        info!("Files: {}", database.meta_data.len());
+
+        if let Err(err) = database.save(&database_directory) {
+            error!("Failed to save database to disk! (catastrophic error!) ({})", err);
+            return;
+        };
+    }).expect("Error setting Ctrl-C handler");
 }
