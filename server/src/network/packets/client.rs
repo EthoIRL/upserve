@@ -1,6 +1,7 @@
 use std::net::TcpStream;
 use std::sync::{Arc, RwLock};
-use tracing::{info, warn};
+use tracing::{error, info, warn};
+use xxhash_rust::xxh3::xxh3_64;
 use proto::data::config::ServerConfig;
 use proto::data::state::State;
 use proto::packets::generic::{ContentMetadata, DeletePacket, GenericPacket, ListPacket, UploadPacket};
@@ -42,7 +43,58 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
             return;
         }
     };
-    
+
+    if upload_packet.chunk == 0 {
+        if let Ok(database) = server_database.read() {
+            if database.meta_data.contains_key(&upload_packet.meta_data.id) {
+                warn!("File id requested is already taken!");
+
+                // TODO: How should we handle this case?
+                // A. Shutdown the stream
+                // B. Send a Ack Packet before the next chunk will be accepted
+                // C. Allow the client to request a unique id from the server
+            }
+        }
+    }
+
+    if let Ok(mut database) = server_database.write() {
+        if !database.meta_data.contains_key(&upload_packet.meta_data.id) {
+            database.meta_data.insert(upload_packet.meta_data.id, upload_packet.meta_data.clone());
+        }
+
+        let chunks = database.data
+            .entry(upload_packet.meta_data.id)
+            .or_insert_with(|| {
+                let mut vec: Vec<Vec<u8>> = Vec::with_capacity(upload_packet.total_chunks as usize);
+                vec.resize(upload_packet.total_chunks as usize, Vec::with_capacity(upload_packet.chunk_data.len()));
+
+                vec
+            });
+
+        warn!("Total Chunks: {}", chunks.len());
+
+        if upload_packet.chunk as usize > chunks.len() {
+            warn!("Corrupted or invalid max chunks needed! (Server: {}+1, Client: {})", chunks.len(), upload_packet.chunk);
+            return;
+        }
+
+        let requested_chunk = match chunks.get_mut(upload_packet.chunk as usize) {
+            None => {
+                error!("Failed to retrieve requested chunk (File Chunks: {})", chunks.len());
+                return;
+            }
+            Some(chunk) => chunk
+        };
+
+        let chunk_data_hash = xxh3_64(&upload_packet.chunk_data);
+
+        if chunk_data_hash != upload_packet.chunk_hash {
+            error!("Chunk data hash mismatch!");
+            return;
+        }
+
+        *requested_chunk = upload_packet.chunk_data;
+    }
 }
 
 pub fn handle_delete(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) {

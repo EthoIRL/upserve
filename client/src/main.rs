@@ -71,8 +71,8 @@ fn main() {
         .map(|chunk| chunk.to_vec())
         .collect();
 
+    let total_chunks = chunks.len();
     for (i, chunk) in chunks.into_iter().enumerate() {
-        let chunk_len = chunk.len();
         let chunk_hash = xxh3_64(&chunk);
         
         let upload_packet = UploadPacket {
@@ -91,7 +91,7 @@ fn main() {
             },
             file_hash: file_hash_test,
             chunk: i as u32,
-            total_chunks: chunk_len as u32,
+            total_chunks: total_chunks as u32,
             chunk_hash,
             chunk_data: chunk,
         };

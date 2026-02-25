@@ -1,6 +1,7 @@
 use std::env;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, RwLock};
+use std::sync::atomic::Ordering;
 use tracing::{error, info};
 use tracing_subscriber::FmtSubscriber;
 use proto::data::config;
@@ -46,7 +47,25 @@ fn main() {
     let secret = config.shared_secret.clone();
     let server_state = Arc::new(State::new(config, secret));
 
-    proto::setup_exit_handler(server_state.clone());
+    let database_clone = database.clone();
+    let server_state_clone = server_state.clone();
+    ctrlc::set_handler(move || {
+        info!("Shutting down gracefully...");
+        server_state_clone.running.store(false, Ordering::SeqCst);
+        let Ok(database) = database_clone.write() else {
+            error!("Failed to acquire write access to the database! (catastrophic error!)");
+            return;
+        };
+
+        info!("Files: {}", database.meta_data.len());
+
+        if let Err(err) = database.save(&current_directory.join("content.db")) {
+            error!("Failed to save database to disk! (catastrophic error!) ({})", err);
+            return;
+        };
+    }).expect("Error setting Ctrl-C handler");
+
+    // proto::setup_exit_handler(server_state.clone());
 
     let ip = server_state.config.ip.unwrap_or_else(|| IpAddr::V4(Ipv4Addr::UNSPECIFIED));
     let port = server_state.config.port.clone();
