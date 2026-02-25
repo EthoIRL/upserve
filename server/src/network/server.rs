@@ -19,7 +19,7 @@ pub enum ServerStartError {
     Unknown,
 }
 
-pub fn start_listening(ip: IpAddr, port: u16, server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase<'static>>>) -> Result<(), ServerStartError> {
+pub fn start_listening(ip: IpAddr, port: u16, server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>) -> Result<(), ServerStartError> {
     let listener = TcpListener::bind((ip, port))?;
     listener.set_nonblocking(true)?;
 

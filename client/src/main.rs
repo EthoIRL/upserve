@@ -60,7 +60,7 @@ fn main() {
 
     info!("sending test upload packet!");
     
-    let mut test_file = File::open(PathBuf::from_str("/data/videos/clips/posionlock.mp4").unwrap()).unwrap();
+    let mut test_file = File::open(PathBuf::from_str(r#"C:\Data\Programs\Dsync\client.exe"#).unwrap()).unwrap();
     
     let mut data = Vec::new();
     test_file.read_to_end(&mut data).unwrap();
@@ -78,8 +78,8 @@ fn main() {
         let upload_packet = UploadPacket {
             meta_data: ContentMetadata {
                 id: [3u8; 3],
-                name: "test file",
-                ext: "png",
+                name: "test file".to_string(),
+                ext: "png".to_string(),
                 size: 2039,
                 length: None,
                 metadata: Some(MetaData {

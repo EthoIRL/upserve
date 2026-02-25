@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use thiserror::Error;
 
 #[derive(Default, Encode, Decode)]
-pub struct UpserveDatabase<'a> {
-    pub meta_data: HashMap<[u8; 3], ContentMetadata<'a>>,
+pub struct UpserveDatabase {
+    pub meta_data: HashMap<[u8; 3], ContentMetadata>,
     pub data: HashMap<[u8; 3], Vec<Vec<u8>>>,
 }
 
@@ -47,7 +47,7 @@ pub enum SaveError {
     Write(io::Error),
 }
 
-impl<'a> UpserveDatabase<'a> {
+impl UpserveDatabase {
     pub fn load_or_new(path: &PathBuf) -> Result<Self, LoadError> {
         if !path.exists() {
             return Ok(Self::default());
@@ -69,7 +69,7 @@ impl<'a> UpserveDatabase<'a> {
             return Err(LoadError::NoData(path.display().to_string()));
         }
 
-        let database: UpserveDatabase<'a> = bitcode::decode(Box::leak(Box::new(database_data)))
+        let database: UpserveDatabase = bitcode::decode(Box::leak(Box::new(database_data)))
             .map_err(|err| LoadError::Decode(err))?;
         
         Ok(database)

@@ -6,19 +6,17 @@ pub trait GenericPacket {
 }
 
 #[derive(Serialize, Deserialize, Decode, Encode)]
-pub struct ListPacket<'k> {
-    #[serde(borrow)]
-    pub meta_data: Vec<ContentMetadata<'k>>
+pub struct ListPacket {
+    pub meta_data: Vec<ContentMetadata>
 }
 
-impl<'k> GenericPacket for ListPacket<'k> {
+impl GenericPacket for ListPacket {
     const ID: u8 = 0x01;
 }
 
-#[derive(Serialize, Deserialize, Decode, Encode)]
-pub struct UploadPacket<'k> {
-    #[serde(borrow)]
-    pub meta_data: ContentMetadata<'k>,
+#[derive(Serialize, Deserialize, Decode, Encode, Debug)]
+pub struct UploadPacket {
+    pub meta_data: ContentMetadata,
 
     pub file_hash: u64,
 
@@ -29,27 +27,27 @@ pub struct UploadPacket<'k> {
     pub chunk_data: Vec<u8>
 }
 
-impl<'k> GenericPacket for UploadPacket<'k> {
+impl GenericPacket for UploadPacket {
     const ID: u8 = 0x02;
 }
 
 #[derive(Serialize, Deserialize, Decode, Encode)]
-pub struct DeletePacket<'k> {
+pub struct DeletePacket {
     pub id: Option<[u8; 3]>,
 
     // Lossy, may not work if duplicate names are present
-    pub name: Option<&'k str>
+    pub name: Option<String>
 }
 
-impl<'k> GenericPacket for DeletePacket<'k> {
+impl GenericPacket for DeletePacket {
     const ID: u8 = 0x03;
 }
 
-#[derive(Serialize, Deserialize, Decode, Encode, Clone)]
-pub struct ContentMetadata<'k> {
+#[derive(Serialize, Deserialize, Decode, Encode, Clone, Debug)]
+pub struct ContentMetadata {
     pub id: [u8; 3],
-    pub name: &'k str,
-    pub ext: &'k str,
+    pub name: String,
+    pub ext: String,
     pub size: u32,
     pub length: Option<u32>,
     pub metadata: Option<MetaData>,
@@ -57,14 +55,14 @@ pub struct ContentMetadata<'k> {
     pub upload_date: i64
 }
 
-#[derive(Serialize, Deserialize, Decode, Encode, Clone)]
+#[derive(Serialize, Deserialize, Decode, Encode, Clone, Debug)]
 pub enum ContentType {
     Video,
     Image,
     Other
 }
 
-#[derive(Serialize, Deserialize, Decode, Encode, Clone)]
+#[derive(Serialize, Deserialize, Decode, Encode, Clone, Debug)]
 pub struct MetaData {
     pub width: Option<u32>,
     pub height: Option<u32>
