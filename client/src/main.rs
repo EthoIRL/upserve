@@ -11,7 +11,7 @@ use xxhash_rust::xxh3::{xxh3_64, Xxh3Builder, Xxh3Default};
 use proto::data::config;
 use proto::data::config::ClientConfig;
 use proto::data::state::State;
-use proto::packets::generic::{ContentMetadata, ContentType, GenericPacket, ListPacket, MetaData, UploadPacket};
+use proto::packets::generic::{ContentMetadata, ContentType, GenericPacket, ListPacket, UploadPacket};
 use crate::network::client;
 
 mod network;
@@ -60,16 +60,21 @@ fn main() {
 
     info!("sending test upload packet!");
     
-    let mut test_file = File::open(PathBuf::from_str(r#"C:\Data\Programs\Dsync\client.exe"#).unwrap()).unwrap();
-    
+    let mut test_file = File::open(PathBuf::from_str(r#"C:\Users\Etho\Downloads\PXL_20260127_072612077.jpg"#).unwrap()).unwrap();
+
     let mut data = Vec::new();
     test_file.read_to_end(&mut data).unwrap();
 
     let file_hash_test = xxh3_64(&data);
-    
+
+    let mime_type = infer::get(&data).expect("Could not determine mine type of file!");
+
     let chunks: Vec<Vec<u8>> = data.chunks(65536)
         .map(|chunk| chunk.to_vec())
         .collect();
+
+    let id = proto::generate_id(6);
+    info!("ID Generated: {}", id);
 
     let total_chunks = chunks.len();
     for (i, chunk) in chunks.into_iter().enumerate() {
@@ -77,17 +82,14 @@ fn main() {
         
         let upload_packet = UploadPacket {
             meta_data: ContentMetadata {
-                id: [3u8; 3],
-                name: "test file".to_string(),
+                id: id.clone(),
+                name: "PXL_20260127_072612077_IMAGE_TEST".to_string(),
                 ext: "png".to_string(),
                 size: 2039,
                 length: None,
-                metadata: Some(MetaData {
-                    width: Some(640),
-                    height: Some(240)
-                }),
                 r#type: ContentType::Video,
-                upload_date: 621,
+                mime_type: mime_type.to_string(),
+                upload_date: 0000,
             },
             file_hash: file_hash_test,
             chunk: i as u32,
