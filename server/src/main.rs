@@ -1,4 +1,4 @@
-use std::env;
+use std::{env, thread};
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
@@ -53,7 +53,14 @@ fn main() {
     let ip = server_state.config.ip.unwrap_or_else(|| IpAddr::V4(Ipv4Addr::UNSPECIFIED));
     let port = server_state.config.port.clone();
 
-    if let Err(_) = server::start_listening(ip.clone(), port, server_state, database.clone()) {
+    let ip_clone = ip.clone();
+    let server_database_clone = database.clone();
+    let server_state_clone = server_state.clone();
+    thread::spawn(move || {
+        server::start_web_listener(ip_clone, 80, server_state_clone, server_database_clone);
+    });
+
+    if let Err(_) = server::start_client_listener(ip.clone(), port, server_state, database.clone()) {
         error!("failed to start server listen (IP: {}, Port: {})", ip, port);
         return;
     }
