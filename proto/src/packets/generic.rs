@@ -58,3 +58,19 @@ pub enum ContentType {
     Image,
     Other
 }
+
+#[derive(Serialize, Deserialize, Decode, Encode, Clone, Debug)]
+pub struct GenericResponsePacket {
+    pub r#type: ResponseType,
+    pub message: String
+}
+
+impl GenericPacket for GenericResponsePacket {
+    const ID: u8 = 0x04;
+}
+
+#[derive(Serialize, Deserialize, Decode, Encode, Clone, Debug)]
+pub enum ResponseType {
+    OK,
+    ERROR
+}
