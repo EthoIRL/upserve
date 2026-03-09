@@ -1,13 +1,13 @@
 use io::Error;
-use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::net::{IpAddr, Shutdown, TcpListener, TcpStream};
-use std::sync::{Arc, PoisonError, RwLock, RwLockWriteGuard};
+use std::sync::{Arc, RwLock};
 use std::sync::atomic::Ordering;
 use std::{io, thread};
-use std::fs::{write, File};
 use std::time::Duration;
 use thiserror::Error;
 use tracing::{error, info, warn};
+use proto::ALLOWED_CHARACTERS;
 use proto::data::config::ServerConfig;
 use proto::data::state::{State};
 use crate::data::database::UpserveDatabase;
@@ -131,7 +131,7 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
         return Err(MediaQueryError::Invalid);
     }
 
-    if arguments[1].len() != 7 {
+    if arguments[1].len() > 8192 {
         return Err(MediaQueryError::Invalid);
     }
 
@@ -139,39 +139,37 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
         return Err(MediaQueryError::Invalid);
     }
 
-    let media_id = arguments[1].split_at(1).1;
+    let media_id = arguments[1].split_at(1).1
+        .to_string();
 
-    if media_id.len() != 6 {
-        return Err(MediaQueryError::Invalid);
-    }
-
-    if !media_id.chars().all(|char| char.is_ascii_hexdigit()) {
+    if !media_id.chars().all(|char| ALLOWED_CHARACTERS.contains(char)) {
         return Err(MediaQueryError::Invalid);
     }
 
     let database = server_database.write()
         .map_err(|_| MediaQueryError::Database)?;
 
-    let id: [u8; 3] = hex::decode(media_id)
-        .map_err(|_| MediaQueryError::Invalid)?
-        .try_into()
-        .map_err(|_| MediaQueryError::Invalid)?;
-
-    if !database.meta_data.contains_key(&id) {
+    if !database.meta_data.contains_key(&media_id) {
         return Err(MediaQueryError::Invalid);
     }
 
     info!("Connection requested media_id: ({})", media_id);
 
-    let request_data = database.data.get(&id)
+    let request_metadata = database.meta_data.get(&media_id)
         .ok_or(MediaQueryError::Database)?;
+
+    let request_data = database.data.get(&media_id)
+        .ok_or(MediaQueryError::Database)?;
+
+    let file_name = format!("{}.{}", request_metadata.name, request_metadata.ext);
 
     write!(stream,
            "HTTP/1.1 200 OK\r\n\
            Content-Type: {}\r\n\
            Transfer-Encoding: chunked\r\n\
+           Content-Disposition: attachment; filename=\"{}\"\r\n\
            Connection: close\r\n\r\n",
-           "image/jpeg")?;
+           request_metadata.mime_type, file_name)?;
 
     for chunk in request_data {
         write_chunk(&mut stream, &chunk)?;

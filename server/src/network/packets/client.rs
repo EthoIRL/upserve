@@ -59,7 +59,7 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
 
     if let Ok(mut database) = server_database.write() {
         if !database.meta_data.contains_key(&upload_packet.meta_data.id) {
-            database.meta_data.insert(upload_packet.meta_data.id, upload_packet.meta_data.clone());
+            database.meta_data.insert(upload_packet.meta_data.id.clone(), upload_packet.meta_data.clone());
         }
 
         let chunks = database.data

@@ -33,10 +33,7 @@ impl GenericPacket for UploadPacket {
 
 #[derive(Serialize, Deserialize, Decode, Encode)]
 pub struct DeletePacket {
-    pub id: Option<[u8; 3]>,
-
-    // Lossy, may not work if duplicate names are present
-    pub name: Option<String>
+    pub id: String
 }
 
 impl GenericPacket for DeletePacket {
@@ -45,13 +42,13 @@ impl GenericPacket for DeletePacket {
 
 #[derive(Serialize, Deserialize, Decode, Encode, Clone, Debug)]
 pub struct ContentMetadata {
-    pub id: [u8; 3],
+    pub id: String,
     pub name: String,
     pub ext: String,
     pub size: u32,
     pub length: Option<u32>,
-    pub metadata: Option<MetaData>,
     pub r#type: ContentType,
+    pub mime_type: String,
     pub upload_date: i64
 }
 
@@ -60,10 +57,4 @@ pub enum ContentType {
     Video,
     Image,
     Other
-}
-
-#[derive(Serialize, Deserialize, Decode, Encode, Clone, Debug)]
-pub struct MetaData {
-    pub width: Option<u32>,
-    pub height: Option<u32>
 }

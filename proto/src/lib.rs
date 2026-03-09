@@ -1,11 +1,30 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use rand::RngExt;
+use rand::rngs::StdRng;
 use serde::{Deserialize, Serialize};
 use tracing::info;
 use crate::data::state::State;
 
 pub mod packets;
 pub mod data;
+
+pub const ALLOWED_CHARACTERS: &str = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-_~+#,%&=*;:@";
+
+pub fn generate_id(length: usize) -> String {
+    let mut rand: StdRng = rand::make_rng();
+
+    let mut random_id = String::with_capacity(length);
+
+    for index in 0..length {
+        let char_index = rand.random_range(0..ALLOWED_CHARACTERS.len());
+
+        random_id.insert(index, ALLOWED_CHARACTERS.chars().nth(char_index)
+            .expect("Failed to extract char from allowed character set during id generation."));
+    }
+
+    random_id
+}
 
 pub fn setup_exit_handler<T: Serialize + for<'a> Deserialize<'a> + Default + Send + Sync + 'static>(client_state: Arc<State<T>>) {
     ctrlc::set_handler(move || {
