@@ -149,19 +149,15 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
     let database = server_database.write()
         .map_err(|_| MediaQueryError::Database)?;
 
-    if !database.meta_data.contains_key(&media_id) {
-        return Err(MediaQueryError::Invalid);
-    }
-
     info!("Connection requested media_id: ({})", media_id);
 
-    let request_metadata = database.meta_data.get(&media_id)
+    let request_content = database.content.get(&media_id)
         .ok_or(MediaQueryError::Database)?;
 
     let request_data = database.data.get(&media_id)
         .ok_or(MediaQueryError::Database)?;
 
-    let file_name = format!("{}.{}", request_metadata.name, request_metadata.ext);
+    let file_name = format!("{}.{}", request_content.meta_data.name, request_content.meta_data.ext);
 
     write!(stream,
            "HTTP/1.1 200 OK\r\n\
@@ -169,7 +165,7 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
            Transfer-Encoding: chunked\r\n\
            Content-Disposition: attachment; filename=\"{}\"\r\n\
            Connection: close\r\n\r\n",
-           request_metadata.mime_type, file_name)?;
+           request_content.meta_data.mime_type, file_name)?;
 
     for chunk in request_data {
         write_chunk(&mut stream, &chunk)?;

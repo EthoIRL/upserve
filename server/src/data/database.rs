@@ -9,8 +9,16 @@ use thiserror::Error;
 
 #[derive(Default, Encode, Decode)]
 pub struct UpserveDatabase {
-    pub meta_data: HashMap<String, ContentMetadata>,
+    pub content: HashMap<String, Content>,
     pub data: HashMap<String, Vec<Vec<u8>>>,
+}
+
+#[derive(Encode, Decode)]
+pub struct Content {
+    pub meta_data: ContentMetadata,
+
+    pub file_hash: u64,
+    pub total_chunks: u32,
 }
 
 #[derive(Error, Debug)]

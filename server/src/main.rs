@@ -75,7 +75,7 @@ pub fn setup_shutdown_handler(server_state: Arc<State<ServerConfig>>, server_dat
             return;
         };
 
-        info!("Files: {}", database.meta_data.len());
+        info!("Files: {}", database.content.len());
 
         if let Err(err) = database.save(&database_directory) {
             error!("Failed to save database to disk! (catastrophic error!) ({})", err);
