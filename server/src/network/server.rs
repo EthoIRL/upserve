@@ -179,19 +179,19 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
     let (og_type, og_tag, og_mime, html_tag) = match request_content.meta_data.mime_type.as_str() {
         m if m.starts_with("video/") => (
             "video.other",
-            format!(r#"<meta property="og:video" content="127.0.0.1/{}&raw">"#, media_id),
+            format!(r#"<meta property="og:video" content="{}/{}&raw">"#, server_state.config.open_graph_url, media_id),
             format!(r#"<meta property="og:video:type" content="{}">"#, m),
             format!(r#"<video controls src="/{}&raw"></video>"#, media_id)
         ),
         m if m.starts_with("image/") => (
             "website",
-            format!(r#"<meta property="og:image" content="127.0.0.1/{}&raw">"#, media_id),
+            format!(r#"<meta property="og:image" content="{}/{}&raw">"#, server_state.config.open_graph_url, media_id),
             format!(r#"<meta property="og:image:type" content="{}">"#, m),
             format!(r#"<img src="/{}&raw">"#, media_id)
         ),
         m if m.starts_with("audio/") => (
             "website",
-            format!(r#"<meta property="og:audio" content="127.0.0.1/{}&raw">"#, media_id),
+            format!(r#"<meta property="og:audio" content="{}/{}&raw">"#, server_state.config.open_graph_url, media_id),
             format!(r#"<meta property="og:audio:type" content="{}">"#, m),
             format!(r#"<audio controls src="/{}&raw"></audio>"#, media_id)
         ),

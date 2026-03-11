@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::fs;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 use std::str::FromStr;
 use serde::{Deserialize, Serialize};
@@ -34,7 +34,12 @@ pub struct ServerConfig {
     pub shared_secret: String,
 
     pub ip: Option<IpAddr>,
-    pub port: u16,
+    pub port: Option<u16>,
+
+    pub web_ip: Option<IpAddr>,
+    pub web_port: Option<u16>,
+
+    pub open_graph_url: String,
 
     // Location to database e.g. /data/upserve/content.db
     pub database_location: Option<PathBuf>,
@@ -47,7 +52,10 @@ impl Default for ServerConfig {
         ServerConfig {
             shared_secret: String::from("upserve-default-password-change!"),
             ip: None,
-            port: 6242,
+            port: Some(6242),
+            web_ip: Some(IpAddr::V4(Ipv4Addr::UNSPECIFIED)),
+            web_port: Some(80),
+            open_graph_url: String::from("http://0.0.0.0:80"),
             database_location: None,
             debug: true
         }
