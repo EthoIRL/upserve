@@ -9,7 +9,7 @@ use crate::data::state::State;
 pub mod packets;
 pub mod data;
 
-pub const ALLOWED_CHARACTERS: &str = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-_~+#,%&=*;:@";
+pub const ALLOWED_CHARACTERS: &str = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-_~+,*;:@";
 
 pub fn generate_id(length: usize) -> String {
     let mut rand: StdRng = rand::make_rng();
