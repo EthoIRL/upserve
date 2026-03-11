@@ -8,8 +8,6 @@ use proto::packets::generic::{ContentMetadata, DeletePacket, GenericPacket, Gene
 use crate::data::database::{Content, UpserveDatabase};
 
 pub fn handle_client_packet(stream: &mut TcpStream, id: u8, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) {
-    info!("Client requested packet: {id}");
-    
     match id {
         ListPacket::ID => handle_list(stream, data, &state, server_database),
         UploadPacket::ID => handle_upload(stream, data, &state, server_database),
@@ -102,8 +100,6 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
 
             vec
         });
-
-    warn!("Total Chunks: {}", chunks.len());
 
     if upload_packet.chunk as usize > chunks.len() {
         warn!("Corrupted or invalid max chunks needed! (Server: {}+1, Client: {})", chunks.len(), upload_packet.chunk);
