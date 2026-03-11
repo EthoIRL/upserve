@@ -139,8 +139,25 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
         return Err(MediaQueryError::Invalid);
     }
 
-    let media_id = arguments[1].split_at(1).1
+    let mut media_id = arguments[1].split_at(1).1
         .to_string();
+
+
+    let is_raw = media_id.contains("&raw");
+    let split_media_id: Vec<&str> = media_id.split("&raw").collect::<Vec<_>>();
+
+    if split_media_id.is_empty() {
+        return Err(MediaQueryError::Invalid);
+    }
+
+    if split_media_id.len() <= 1 && is_raw {
+        return Err(MediaQueryError::Invalid);
+    }
+
+    media_id = match split_media_id.first() {
+        Some(id) => id.to_string(),
+        None => return Err(MediaQueryError::Invalid)
+    };
 
     if !media_id.chars().all(|char| ALLOWED_CHARACTERS.contains(char)) {
         return Err(MediaQueryError::Invalid);
@@ -159,19 +176,85 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
 
     let file_name = format!("{}.{}", request_content.meta_data.name, request_content.meta_data.ext);
 
+    let (og_type, og_tag, og_mime, html_tag) = match request_content.meta_data.mime_type.as_str() {
+        m if m.starts_with("video/") => (
+            "video.other",
+            format!(r#"<meta property="og:video" content="127.0.0.1/{}&raw">"#, media_id),
+            format!(r#"<meta property="og:video:type" content="{}">"#, m),
+            format!(r#"<video controls src="/{}&raw"></video>"#, media_id)
+        ),
+        m if m.starts_with("image/") => (
+            "website",
+            format!(r#"<meta property="og:image" content="127.0.0.1/{}&raw">"#, media_id),
+            format!(r#"<meta property="og:image:type" content="{}">"#, m),
+            format!(r#"<img src="/{}&raw">"#, media_id)
+        ),
+        m if m.starts_with("audio/") => (
+            "website",
+            format!(r#"<meta property="og:audio" content="127.0.0.1/{}&raw">"#, media_id),
+            format!(r#"<meta property="og:audio:type" content="{}">"#, m),
+            format!(r#"<audio controls src="/{}&raw"></audio>"#, media_id)
+        ),
+        _ => {
+            write_raw_data(&mut stream, &request_content.meta_data.mime_type, &file_name, request_data)?;
+            return Ok(());
+        },
+    };
+
+    if is_raw {
+        write_raw_data(&mut stream, &request_content.meta_data.mime_type, &file_name, request_data)?;
+        return Ok(());
+    }
+
+    let html = format!(
+        r#"<!doctype html>
+            <html>
+            <head>
+              <meta charset="utf-8">
+              <meta property="og:type" content="{og_type}">
+              <meta property="og:url" content="127.0.0.1/{mid}">
+              {og_tag}
+              {og_mime}
+              <title>{name}</title>
+            </head>
+            <body>
+              {html_tag}
+            </body>
+            </html>
+        "#,
+        mid = media_id,
+        name = request_content.meta_data.name,
+    );
+
+    write!(
+        stream,
+        "HTTP/1.1 200 OK\r\n\
+         Content-Type: text/html; charset=utf-8\r\n\
+         Content-Length: {}\r\n\
+         Connection: close\r\n\r\n\
+         {}",
+        html.len(),
+        html
+    )?;
+    stream.flush()?;
+
+    Ok(())
+}
+
+fn write_raw_data(stream: &mut TcpStream, mime_type: &String, file_name: &String, request_data: &Vec<Vec<u8>>) -> io::Result<()> {
     write!(stream,
            "HTTP/1.1 200 OK\r\n\
            Content-Type: {}\r\n\
            Transfer-Encoding: chunked\r\n\
            Content-Disposition: attachment; filename=\"{}\"\r\n\
            Connection: close\r\n\r\n",
-           request_content.meta_data.mime_type, file_name)?;
+           mime_type, file_name)?;
 
     for chunk in request_data {
-        write_chunk(&mut stream, &chunk)?;
+        write_chunk(stream, &chunk)?;
     }
 
-    write_end_sequence(&mut stream)?;
+    write_end_sequence(stream)?;
     stream.flush()?;
 
     Ok(())
