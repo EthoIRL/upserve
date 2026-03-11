@@ -141,8 +141,8 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
         packet: &mut HeaderPacket,
         packet_sequence: &mut u64
     ) -> Result<Vec<u8>, PollError> {
-        // After 250ms in between sending and receiving has passed do not accept packet
-        const DO_NOT_ACCEPT_MS: i64 = 250;
+        // After 350ms in between sending and receiving has passed do not accept packet
+        const DO_NOT_ACCEPT_MS: i64 = 350;
 
         if !self.running.load(Ordering::Relaxed) {
             return Err(PollError::Shutdown);
