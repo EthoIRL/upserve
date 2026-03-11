@@ -57,7 +57,13 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
 
     let upload_id = upload_packet.meta_data.id.clone();
 
-    let mut duplicate = upload_packet.chunk == 0 && database.content.contains_key(&upload_id);
+    let mut duplicate = false;
+
+    if upload_packet.chunk == 0 {
+        duplicate = database.content.contains_key(&upload_id);
+
+        info!("Incoming upload: [{}]", upload_id)
+    }
 
     if let Some(content_entry) = database.content.get(&upload_id) {
         if content_entry.file_hash != upload_packet.file_hash {
