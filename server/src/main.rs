@@ -3,12 +3,14 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 use tracing::{error, info};
 use tracing_subscriber::FmtSubscriber;
 use proto::data::config;
 use proto::data::config::ServerConfig;
 use proto::data::state::State;
-use crate::data::database::{UpserveDatabase};
+use crate::data::database;
+use crate::data::database::{CheckpointOptions, UpserveDatabase};
 use crate::network::server;
 
 pub mod network;
@@ -30,13 +32,9 @@ fn main() {
         }
     };
 
-    let database = match &config.database_location {
-        Some(location) => {
-            UpserveDatabase::load_or_new(location)
-        },
-        None => UpserveDatabase::load_or_new(&current_directory.join("content.db"))
-    };
-    
+    let database_path = config.database_location.clone().unwrap_or(current_directory.join("content.db"));
+    let database = UpserveDatabase::load_or_new(&database_path);
+
     let database = match database {
         Ok(database) => Arc::new(RwLock::new(database)),
         Err(err) => {
@@ -44,6 +42,9 @@ fn main() {
             return;
         }
     };
+
+    let database_checkpoints = CheckpointOptions::new(Duration::from_mins(1), database_path);
+    database::background_checkpoints(database.clone(), database_checkpoints);
 
     let secret = config.shared_secret.clone();
     let server_state = Arc::new(State::new(config, secret));

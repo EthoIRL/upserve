@@ -2,10 +2,13 @@ use bitcode::{Decode, Encode};
 use proto::packets::generic::ContentMetadata;
 use std::collections::HashMap;
 use std::fs::File;
-use std::io;
+use std::{io, thread};
 use std::io::{Read, Write};
 use std::path::PathBuf;
+use std::sync::{Arc, RwLock};
+use std::time::Duration;
 use thiserror::Error;
+use tracing::warn;
 
 #[derive(Default, Encode, Decode)]
 pub struct UpserveDatabase {
@@ -95,4 +98,37 @@ impl UpserveDatabase {
         
         Ok(())
     }
+}
+
+
+pub struct CheckpointOptions {
+    pub delay: Duration,
+
+    path: PathBuf
+}
+
+impl CheckpointOptions {
+    pub fn new(delay: Duration, path: PathBuf) -> Self {
+        Self {
+            delay,
+            path,
+        }
+    }
+}
+
+pub fn background_checkpoints(database: Arc<RwLock<UpserveDatabase>>, options: CheckpointOptions) {
+    thread::spawn(move || {
+        loop {
+            thread::sleep(options.delay);
+
+            let Ok(database) = database.read() else {
+                warn!("Failed to acquire read access to database during checkpoint!");
+                continue;
+            };
+
+            if let Err(err) = database.save(&options.path) {
+                warn!("Failed to save database during checkpoint! ({})", err);
+            }
+        }
+    });
 }
