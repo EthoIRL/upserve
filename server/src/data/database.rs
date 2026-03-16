@@ -2,13 +2,15 @@ use bitcode::{Decode, Encode};
 use proto::packets::generic::ContentMetadata;
 use std::collections::HashMap;
 use std::fs::File;
-use std::{io, thread};
+use std::{fs, io, thread};
 use std::io::{Read, Write};
 use std::path::PathBuf;
+use std::str::FromStr;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
+use chrono::Utc;
 use thiserror::Error;
-use tracing::warn;
+use tracing::{info, warn};
 
 #[derive(Default, Encode, Decode)]
 pub struct UpserveDatabase {
@@ -56,6 +58,14 @@ pub enum SaveError {
     /// Failed to write to database file
     #[error("Failed to write to database file ({0})")]
     Write(io::Error),
+
+    /// Failed to rename temporary database to actual database file
+    #[error("Failed to overwrite database file ({0})")]
+    Overwrite(io::Error),
+
+    /// Failed to obtain database name as string
+    #[error("Failed to obtain database name")]
+    BadName,
 }
 
 impl UpserveDatabase {
@@ -89,13 +99,23 @@ impl UpserveDatabase {
     pub fn save(&self, path: &PathBuf) -> Result<(), SaveError> {
         let encoded_data = bitcode::encode(self);
 
-        let mut database_file = File::create(path)
+        let Some(path_name) = path.to_str() else {
+            return Err(SaveError::BadName);
+        };
+
+        let temp_name = PathBuf::from_str(&format!("{}-{}", path_name, Utc::now().timestamp()))
+            .expect("Failed to generate temporary database name! This shouldn't happen.");
+
+        let mut temp_database_file = File::create(&temp_name)
             .map_err(|err| SaveError::CreateTruncate(err))?;
 
-        database_file
+        temp_database_file
             .write_all(&encoded_data)
             .map_err(|err| SaveError::Write(err))?;
-        
+
+        fs::rename(&temp_name, path)
+            .map_err(|err| SaveError::Overwrite(err))?;
+
         Ok(())
     }
 }
