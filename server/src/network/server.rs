@@ -107,6 +107,9 @@ pub enum MediaQueryError {
     #[error("Failed to write lock and acquire the internal database")]
     Database,
 
+    #[error("Couldn't find requested media")]
+    NotFound,
+
     #[error("Failed to handle stream operation ({0})")]
     Network(#[from] Error),
 
@@ -169,10 +172,10 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
     info!("Connection requested media_id: ({})", media_id);
 
     let request_content = database.content.get(&media_id)
-        .ok_or(MediaQueryError::Database)?;
+        .ok_or(MediaQueryError::NotFound)?;
 
     let request_data = database.data.get(&media_id)
-        .ok_or(MediaQueryError::Database)?;
+        .ok_or(MediaQueryError::NotFound)?;
 
     let file_name = format!("{}.{}", request_content.meta_data.name, request_content.meta_data.ext);
 
