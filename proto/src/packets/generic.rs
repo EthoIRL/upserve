@@ -56,6 +56,8 @@ pub struct ContentMetadata {
 pub enum ContentType {
     Video,
     Image,
+    Audio,
+    Text,
     Other
 }
 

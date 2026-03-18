@@ -1,23 +1,17 @@
-use std::{env, fs, thread};
-use std::fs::File;
-use std::io::Read;
-use std::path::PathBuf;
-use std::str::FromStr;
+use std::{env, fs};
 use std::sync::Arc;
-use std::time::Duration;
 use clap::Parser;
-use tracing::{error, info, warn};
+use tracing::{error, info};
 use tracing_subscriber::FmtSubscriber;
-use xxhash_rust::xxh3::{xxh3_64, Xxh3Builder, Xxh3Default};
 use proto::data::config;
 use proto::data::config::ClientConfig;
 use proto::data::state::State;
-use proto::packets::generic::{ContentMetadata, ContentType, GenericPacket, ListPacket, UploadPacket};
 use crate::cli::{ApplicationArguments, Commands};
 use crate::network::client;
 
 mod network;
 mod cli;
+mod remote;
 
 fn main() {
     tracing::subscriber::set_global_default(FmtSubscriber::new())
@@ -53,7 +47,7 @@ fn main() {
 
     proto::setup_exit_handler(client_state.clone());
 
-    let mut stream = match client::connect(client_state.config.master_ip, client_state.config.master_port, client_state.clone()) {
+    let stream = match client::connect(client_state.config.master_ip, client_state.config.master_port, client_state.clone()) {
         Ok(stream) => stream,
         Err(err) => {
             error!("Error connecting to master server: {}", err);
@@ -65,10 +59,19 @@ fn main() {
         info!("{:#?}", command);
         match command {
             Commands::Upload { path } => {
+                if let Err(err) = remote::handle_upload(stream, &client_state, &path) {
+                    eprintln!("[*] [UpServe] Failed to upload file ({})", err);
+                }
             },
             Commands::Delete { target } => {
+                if let Err(err) = remote::handle_delete(stream, &client_state, &target) {
+                    eprintln!("[*] [UpServe] Failed to delete file ({})", err);
+                }
             },
             Commands::List => {
+                if let Err(err) = remote::handle_list(stream, &client_state) {
+                    eprintln!("[*] [UpServe] Failed to retrieve list from remote server ({})", err);
+                }
             }
         }
     }
