@@ -1,4 +1,5 @@
 use std::{env, fs};
+use std::net::TcpStream;
 use std::sync::Arc;
 use clap::Parser;
 use tracing::{error, info};
@@ -7,9 +8,7 @@ use proto::data::config;
 use proto::data::config::ClientConfig;
 use proto::data::state::State;
 use crate::cli::{ApplicationArguments, Commands};
-use crate::network::client;
 
-mod network;
 mod cli;
 mod remote;
 
@@ -47,7 +46,7 @@ fn main() {
 
     proto::setup_exit_handler(client_state.clone());
 
-    let stream = match client::connect(client_state.config.master_ip, client_state.config.master_port, client_state.clone()) {
+    let stream = match TcpStream::connect((client_state.config.master_ip, client_state.config.master_port)) {
         Ok(stream) => stream,
         Err(err) => {
             error!("Error connecting to master server: {}", err);
