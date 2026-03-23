@@ -7,11 +7,11 @@ use proto::data::state::State;
 use proto::packets::generic::{ContentMetadata, DeletePacket, GenericPacket, GenericResponsePacket, ListPacket, ResponseType, UploadPacket};
 use crate::data::database::{Content, UpserveDatabase};
 
-pub fn handle_client_packet(stream: &mut TcpStream, id: u8, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) {
+pub fn handle_client_packet(stream: &mut TcpStream, id: u8, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) {
     match id {
-        ListPacket::ID => handle_list(stream, data, &state, server_database),
-        UploadPacket::ID => handle_upload(stream, data, &state, server_database),
-        DeletePacket::ID => handle_delete(stream, data, &state, server_database),
+        ListPacket::ID => handle_list(stream, data, &state, server_database, packet_sequence),
+        UploadPacket::ID => handle_upload(stream, data, &state, server_database, packet_sequence),
+        DeletePacket::ID => handle_delete(stream, data, &state, server_database, packet_sequence),
         id => {
             warn!("Received unknown packet from client! (ID: {})", id);
             return;
@@ -19,7 +19,7 @@ pub fn handle_client_packet(stream: &mut TcpStream, id: u8, data: Vec<u8>, state
     }
 }
 
-pub fn handle_list(stream: &mut TcpStream, _: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) {
+pub fn handle_list(stream: &mut TcpStream, _: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) {
     let Ok(database) = server_database.read() else {
         warn!("Failed to obtain read access to database, during list request!");
         return;
@@ -34,12 +34,12 @@ pub fn handle_list(stream: &mut TcpStream, _: Vec<u8>, state: &Arc<State<ServerC
         meta_data,
     };
 
-    if let Err(err) = state.send_packet(stream, ListPacket::ID, bitcode::encode(&list_packet)) {
+    if let Err(err) = state.send_packet(stream, ListPacket::ID, bitcode::encode(&list_packet), packet_sequence) {
         warn!("Failed to send list packet! ({})", err);
     };
 }
 
-pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) {
+pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) {
     let upload_packet: UploadPacket = match bitcode::decode::<UploadPacket>(&data) {
         Ok(upload_packet) => upload_packet,
         Err(err) => {
@@ -75,7 +75,7 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
             message: "Cannot upload duplicated ID, please choose or generate a new one!".to_string(),
         };
 
-        if let Err(err) = state.send_packet(stream, GenericResponsePacket::ID, bitcode::encode(&response)) {
+        if let Err(err) = state.send_packet(stream, GenericResponsePacket::ID, bitcode::encode(&response), packet_sequence) {
             warn!("Failed to send generic response packet! ({})", err);
         };
 
@@ -124,7 +124,7 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
     *requested_chunk = upload_packet.chunk_data;
 }
 
-pub fn handle_delete(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) {
+pub fn handle_delete(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) {
     let delete_packet: DeletePacket = match bitcode::decode::<DeletePacket>(&data) {
         Ok(delete_packet) => delete_packet,
         Err(err) => {

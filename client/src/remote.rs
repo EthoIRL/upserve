@@ -29,7 +29,7 @@ pub enum UploadError {
     Mime
 }
 
-pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, file_path: &PathBuf) -> Result<(), UploadError> {
+pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, file_path: &PathBuf, packet_sequence: &mut u64) -> Result<(), UploadError> {
     if file_path.is_dir() {
         return Err(UploadError::Directory);
     }
@@ -99,7 +99,7 @@ pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, fi
             chunk_data,
         };
 
-        if let Err(err) = state.send_packet(&mut stream, UploadPacket::ID, bitcode::encode(&chunk_upload_packet)) {
+        if let Err(err) = state.send_packet(&mut stream, UploadPacket::ID, bitcode::encode(&chunk_upload_packet), packet_sequence) {
             error!("Failed to send chunk, catastrophic error! ({})", err);
         }
     }
@@ -135,10 +135,10 @@ pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, fi
     Ok(())
 }
 
-pub fn handle_delete(stream: TcpStream, state: &Arc<State<ClientConfig>>, id: &String) -> io::Result<()> {
+pub fn handle_delete(stream: TcpStream, state: &Arc<State<ClientConfig>>, id: &String, packet_sequence: &mut u64) -> io::Result<()> {
     Ok(())
 }
 
-pub fn handle_list(stream: TcpStream, state: &Arc<State<ClientConfig>>) -> io::Result<()> {
+pub fn handle_list(stream: TcpStream, state: &Arc<State<ClientConfig>>, packet_sequence: &mut u64) -> io::Result<()> {
     Ok(())
 }

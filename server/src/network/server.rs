@@ -37,8 +37,9 @@ pub fn start_client_listener(ip: IpAddr, port: u16, server_state: Arc<State<Serv
                 let server_database_clone = server_database.clone();
                 let server_state = server_state.clone();
                 thread::spawn(move || {
+                    let mut packet_sequence: u64 = 0;
                     server_state.generic_connection(stream, |stream, id, data| {
-                        handle_client_packet(stream, id, data, &server_state, &server_database_clone);
+                        handle_client_packet(stream, id, data, &server_state, &server_database_clone, &mut packet_sequence);
                         true
                     });
                 });

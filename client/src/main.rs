@@ -46,6 +46,7 @@ fn main() {
 
     proto::setup_exit_handler(client_state.clone());
 
+    let mut packet_sequence: u64 = 0;
     let stream = match TcpStream::connect((client_state.config.master_ip, client_state.config.master_port)) {
         Ok(stream) => stream,
         Err(err) => {
@@ -58,17 +59,17 @@ fn main() {
         info!("{:#?}", command);
         match command {
             Commands::Upload { path } => {
-                if let Err(err) = remote::handle_upload(stream, &client_state, &path) {
+                if let Err(err) = remote::handle_upload(stream, &client_state, &path, &mut packet_sequence) {
                     eprintln!("[*] [UpServe] Failed to upload file ({})", err);
                 }
             },
             Commands::Delete { target } => {
-                if let Err(err) = remote::handle_delete(stream, &client_state, &target) {
+                if let Err(err) = remote::handle_delete(stream, &client_state, &target, &mut packet_sequence) {
                     eprintln!("[*] [UpServe] Failed to delete file ({})", err);
                 }
             },
             Commands::List => {
-                if let Err(err) = remote::handle_list(stream, &client_state) {
+                if let Err(err) = remote::handle_list(stream, &client_state, &mut packet_sequence) {
                     eprintln!("[*] [UpServe] Failed to retrieve list from remote server ({})", err);
                 }
             }

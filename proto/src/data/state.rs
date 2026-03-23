@@ -19,8 +19,6 @@ pub struct State<T: Serialize + for<'a> Deserialize<'a> + Default> {
     pub running: AtomicBool,
     pub config: T,
 
-    pub send_sequence: AtomicU64,
-    
     pub atomic_nonce: AtomicNonce,
     pub cipher: Aes256Gcm
 }
@@ -106,17 +104,17 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
         State {
             running: AtomicBool::new(true),
             config,
-            send_sequence: AtomicU64::new(0),
             atomic_nonce: AtomicNonce::new(),
             cipher
         }
     }
     
-    pub fn send_packet(&self, stream: &mut TcpStream, packet_id: u8, packet_data: Vec<u8>) -> Result<(), SendError> {
+    pub fn send_packet(&self, stream: &mut TcpStream, packet_id: u8, packet_data: Vec<u8>, packet_sequence: &mut u64) -> Result<(), SendError> {
         let nonce_bytes = &self.atomic_nonce.generate();
         let nonce = Nonce::from_slice(nonce_bytes);
         
-        let challenge = Challenge::new(self.generate_packet_sequence());
+        let challenge = Challenge::new(*packet_sequence);
+        *packet_sequence += 1;
 
         let packet_payload = Payload {
             msg: &packet_data,
@@ -129,10 +127,6 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
             .send(stream)?;
         
         Ok(())
-    }
-
-    pub fn generate_packet_sequence(&self) -> u64 {
-        self.send_sequence.fetch_add(1, Ordering::Relaxed)
     }
 
     pub fn poll_packet(&self,
