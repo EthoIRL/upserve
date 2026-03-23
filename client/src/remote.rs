@@ -4,7 +4,8 @@ use std::io::Read;
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::Arc;
-use chrono::Utc;
+use chrono::{Local, TimeZone, Utc};
+use human_bytes::human_bytes;
 use infer::MatcherType;
 use thiserror::Error;
 use tracing::{error, info, warn};
@@ -139,6 +140,55 @@ pub fn handle_delete(stream: TcpStream, state: &Arc<State<ClientConfig>>, id: &S
     Ok(())
 }
 
-pub fn handle_list(stream: TcpStream, state: &Arc<State<ClientConfig>>, packet_sequence: &mut u64) -> io::Result<()> {
+pub fn handle_list(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, packet_sequence: &mut u64) -> io::Result<()> {
+    if let Err(err) = state.send_packet(&mut stream, ListPacket::ID, vec![], packet_sequence) {
+        error!("Failed to send chunk, catastrophic error! ({})", err);
+    }
+
+    state.generic_connection(stream, |stream, id, data| {
+        match id {
+            ListPacket::ID => {
+                let list: ListPacket = match bitcode::decode::<ListPacket>(&data) {
+                    Ok(list) => list,
+                    Err(err) => {
+                        warn!("Failed to response packet ({})", err);
+                        return false;
+                    }
+                };
+
+                if list.meta_data.is_empty() {
+                    info!("Couldn't find any uploads!");
+                    return false;
+                }
+
+                for meta_data in list.meta_data {
+                    let upload_timestamp = Utc.timestamp_opt(meta_data.upload_date, 0)
+                        .unwrap()
+                        .with_timezone(&Local);
+
+                    let upload_date = upload_timestamp
+                        .format("%m-%d-%y %H:%M:%S")
+                        .to_string();
+
+                    println!("[{}] {}.{} - {} - {} - {}", meta_data.id, meta_data.name, meta_data.ext, human_bytes(meta_data.size), meta_data.mime_type, upload_date);
+                }
+            },
+            GenericResponsePacket::ID => {
+                let response: GenericResponsePacket = match bitcode::decode::<GenericResponsePacket>(&data) {
+                    Ok(response) => response,
+                    Err(err) => {
+                        warn!("Failed to response packet ({})", err);
+                        return false;
+                    }
+                };
+
+                warn!("An error occurred while requesting all known uploads! ({:#?}, {})", response.r#type, response.message);
+            },
+            _ => warn!("Upload parser cannot handle unknown packet! (ID: {})", id),
+        }
+
+        return false;
+    });
+
     Ok(())
 }
