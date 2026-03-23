@@ -122,6 +122,18 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
     }
 
     *requested_chunk = upload_packet.chunk_data;
+
+    if upload_packet.total_chunks == (upload_packet.chunk + 1) {
+        info!("Sending end of chunk receiving validation response");
+        let response = GenericResponsePacket {
+            r#type: ResponseType::OK,
+            message: String::new()
+        };
+
+        if let Err(err) = state.send_packet(stream, GenericResponsePacket::ID, bitcode::encode(&response), packet_sequence) {
+            warn!("Failed to send generic response packet! ({})", err);
+        };
+    }
 }
 
 pub fn handle_delete(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) {
