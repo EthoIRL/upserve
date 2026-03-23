@@ -200,7 +200,7 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
 
     pub fn generic_connection<H>(&self, mut stream: TcpStream, mut handle: H)
     where
-        H: FnMut(&mut TcpStream, u8, Vec<u8>) + Send + Sync
+        H: FnMut(&mut TcpStream, u8, Vec<u8>) -> bool + Send + Sync,
     {
         let mut buffer: [u8; 4] = [0u8; 4];
         let mut packet = HeaderPacket::default();
@@ -219,7 +219,11 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
 
         loop {
             match self.poll_packet(&mut stream, &mut buffer, &mut packet, &mut packet_sequence) {
-                Ok(data) => handle(&mut stream, packet.id, data),
+                Ok(data) => {
+                    if !handle(&mut stream, packet.id, data) {
+                        break;
+                    }
+                },
                 Err(err) => {
                     match err {
                         PollError::IoBlock => {

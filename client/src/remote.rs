@@ -1,20 +1,18 @@
-use std::ffi::OsStr;
 use std::fs::File;
-use std::{io, thread};
+use std::io;
 use std::io::Read;
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 use chrono::Utc;
 use infer::MatcherType;
 use thiserror::Error;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use xxhash_rust::xxh3::xxh3_64;
 use proto::data::config::ClientConfig;
 use proto::data::state::State;
 use proto::ID_LENGTH;
-use proto::packets::generic::{ContentMetadata, ContentType, GenericPacket, ListPacket, UploadPacket};
+use proto::packets::generic::{ContentMetadata, ContentType, GenericPacket, GenericResponsePacket, ListPacket, ResponseType, UploadPacket};
 
 #[derive(Error, Debug)]
 pub enum UploadError {
@@ -108,7 +106,30 @@ pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, fi
 
     info!("Sent all file chunks, waiting for response...");
     state.generic_connection(stream, |stream, id, data| {
-        // TODO: Implement some form of upload validation
+        match id {
+            GenericResponsePacket::ID => {
+                let response: GenericResponsePacket = match bitcode::decode::<GenericResponsePacket>(&data) {
+                    Ok(response) => response,
+                    Err(err) => {
+                        warn!("Failed to response packet ({})", err);
+                        return false;
+                    }
+                };
+
+                match response.r#type {
+                    ResponseType::OK => {
+                        info!("File successfully uploaded!");
+                    }
+                    ResponseType::ERROR => {
+                        warn!("Failed to upload file ({})", response.message);
+
+                    }
+                }
+            }
+            _ => warn!("Upload parser cannot handle unknown packet! (ID: {})", id),
+        }
+
+        return false;
     });
 
     Ok(())
