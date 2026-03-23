@@ -13,7 +13,7 @@ use xxhash_rust::xxh3::xxh3_64;
 use proto::data::config::ClientConfig;
 use proto::data::state::State;
 use proto::ID_LENGTH;
-use proto::packets::generic::{ContentMetadata, ContentType, GenericPacket, GenericResponsePacket, ListPacket, ResponseType, UploadPacket};
+use proto::packets::generic::{ContentMetadata, ContentType, DeletePacket, GenericPacket, GenericResponsePacket, ListPacket, ResponseType, UploadPacket};
 
 #[derive(Error, Debug)]
 pub enum UploadError {
@@ -136,7 +136,42 @@ pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, fi
     Ok(())
 }
 
-pub fn handle_delete(stream: TcpStream, state: &Arc<State<ClientConfig>>, id: &String, packet_sequence: &mut u64) -> io::Result<()> {
+pub fn handle_delete(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, id: &String, packet_sequence: &mut u64) -> io::Result<()> {
+    let delete_request = DeletePacket {
+        id: id.clone(),
+    };
+
+    info!("Sending deletion request: {}", id);
+    if let Err(err) = state.send_packet(&mut stream, DeletePacket::ID, bitcode::encode(&delete_request), packet_sequence) {
+        error!("Failed to send deletion request, catastrophic error! ({})", err);
+    }
+
+    state.generic_connection(stream, |stream, id, data| {
+        match id {
+            GenericResponsePacket::ID => {
+                let response: GenericResponsePacket = match bitcode::decode::<GenericResponsePacket>(&data) {
+                    Ok(response) => response,
+                    Err(err) => {
+                        warn!("Failed to response packet ({})", err);
+                        return false;
+                    }
+                };
+
+                match response.r#type {
+                    ResponseType::OK => {
+                        info!("File successfully deleted!");
+                    }
+                    ResponseType::ERROR => {
+                        warn!("Failed to delete file ({})", response.message);
+
+                    }
+                }
+            }
+            _ => warn!("Upload parser cannot handle unknown packet! (ID: {})", id),
+        }
+        false
+    });
+
     Ok(())
 }
 

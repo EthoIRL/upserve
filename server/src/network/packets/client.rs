@@ -145,6 +145,16 @@ pub fn handle_delete(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
         }
     };
 
+    let peer_address = match stream.peer_addr() {
+        Ok(addr) => addr.ip(),
+        Err(err) => {
+            warn!("Failed to get peer_addr, closing connection. ({})", err);
+            return
+        },
+    };
+
+    info!("Incoming deletion request [{}]: [{}]", peer_address, delete_packet.id);
+
     let Ok(mut server_database) = server_database.write() else {
         warn!("Failed to obtain write access to the internal database!");
         return;
@@ -157,4 +167,13 @@ pub fn handle_delete(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
 
     server_database.content.remove(&delete_packet.id);
     server_database.data.remove(&delete_packet.id);
+
+    let response = GenericResponsePacket {
+        r#type: ResponseType::OK,
+        message: String::new()
+    };
+
+    if let Err(err) = state.send_packet(stream, GenericResponsePacket::ID, bitcode::encode(&response), packet_sequence) {
+        warn!("Failed to send generic response packet! ({})", err);
+    };
 }
