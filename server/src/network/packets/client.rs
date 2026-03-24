@@ -8,21 +8,32 @@ use proto::packets::generic::{ContentMetadata, DeletePacket, GenericPacket, Gene
 use crate::data::database::{Content, UpserveDatabase};
 
 pub fn handle_client_packet(stream: &mut TcpStream, id: u8, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) {
-    match id {
+    let response = match id {
         ListPacket::ID => handle_list(stream, data, &state, server_database, packet_sequence),
         UploadPacket::ID => handle_upload(stream, data, &state, server_database, packet_sequence),
         DeletePacket::ID => handle_delete(stream, data, &state, server_database, packet_sequence),
         id => {
-            warn!("Received unknown packet from client! (ID: {})", id);
-            return;
+            Err(format!("Received unknown packet from client! (ID: {})", id))
         }
+    };
+
+    if let Err(err) = response {
+        warn!("{}", err);
+
+        let error_response = GenericResponsePacket {
+            r#type: ResponseType::ERROR,
+            message: err
+        };
+
+        if let Err(err) = state.send_packet(stream, GenericResponsePacket::ID, bitcode::encode(&error_response), packet_sequence) {
+            warn!("Failed to send generic response packet! ({})", err);
+        };
     }
 }
 
-pub fn handle_list(stream: &mut TcpStream, _: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) {
+pub fn handle_list(stream: &mut TcpStream, _: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) -> Result<(), String> {
     let Ok(database) = server_database.read() else {
-        warn!("Failed to obtain read access to database, during list request!");
-        return;
+        return Err(String::from("Failed to obtain read access to database, during list request!"));
     };
 
     let meta_data: Vec<ContentMetadata> = database.content
@@ -35,26 +46,25 @@ pub fn handle_list(stream: &mut TcpStream, _: Vec<u8>, state: &Arc<State<ServerC
     };
 
     if let Err(err) = state.send_packet(stream, ListPacket::ID, bitcode::encode(&list_packet), packet_sequence) {
-        warn!("Failed to send list packet! ({})", err);
+        return Err(format!("Failed to send list packet! ({})", err));
     };
+
+    Ok(())
 }
 
-pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) {
+pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) -> Result<(), String> {
     let upload_packet: UploadPacket = match bitcode::decode::<UploadPacket>(&data) {
         Ok(upload_packet) => upload_packet,
         Err(err) => {
-            warn!("Failed to decode list packet ({})", err);
-            return;
+            return Err(format!("Failed to decode incoming list packet! ({})", err));
         }
     };
 
     let Ok(mut database) = server_database.write() else {
-        warn!("Failed to obtain write access to the internal database!");
-        return;
+        return Err(String::from("Failed to obtain write access to the internal database!"));
     };
 
     let upload_id = upload_packet.meta_data.id.clone();
-
     let mut duplicate = false;
 
     if upload_packet.chunk == 0 {
@@ -70,16 +80,16 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
     }
 
     if duplicate {
-        let response = GenericResponsePacket {
-            r#type: ResponseType::ERROR,
-            message: "Cannot upload duplicated ID, please choose or generate a new one!".to_string(),
-        };
+        // let response = GenericResponsePacket {
+        //     r#type: ResponseType::ERROR,
+        //     message: "Cannot upload duplicated ID, please choose or generate a new one!".to_string(),
+        // };
+        //
+        // if let Err(err) = state.send_packet(stream, GenericResponsePacket::ID, bitcode::encode(&response), packet_sequence) {
+        //     return Err(format!("Failed to send generic response packet! ({})", err));
+        // };
 
-        if let Err(err) = state.send_packet(stream, GenericResponsePacket::ID, bitcode::encode(&response), packet_sequence) {
-            warn!("Failed to send generic response packet! ({})", err);
-        };
-
-        return;
+        return Err(String::from("Upload requested to use an already claimed and duplicated id!"));
     }
 
     if !database.content.contains_key(&upload_id) {
@@ -102,14 +112,12 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
         });
 
     if upload_packet.chunk as usize > chunks.len() {
-        warn!("Corrupted or invalid max chunks needed! (Server: {}+1, Client: {})", chunks.len(), upload_packet.chunk);
-        return;
+        return Err(format!("Corrupted or invalid max chunks needed! (Server: {}+1, Client: {})", chunks.len(), upload_packet.chunk));
     }
 
     let requested_chunk = match chunks.get_mut(upload_packet.chunk as usize) {
         None => {
-            error!("Failed to retrieve requested chunk (File Chunks: {})", chunks.len());
-            return;
+            return Err(format!("Failed to retrieve requested chunk (File Chunks: {})", chunks.len()));
         }
         Some(chunk) => chunk
     };
@@ -117,8 +125,7 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
     let chunk_data_hash = xxh3_64(&upload_packet.chunk_data);
 
     if chunk_data_hash != upload_packet.chunk_hash {
-        error!("Chunk data hash mismatch!");
-        return;
+        return Err(format!("Chunk data hash remote mismatch {} != {}", chunk_data_hash, upload_packet.chunk_hash));
     }
 
     *requested_chunk = upload_packet.chunk_data;
@@ -131,38 +138,36 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
         };
 
         if let Err(err) = state.send_packet(stream, GenericResponsePacket::ID, bitcode::encode(&response), packet_sequence) {
-            warn!("Failed to send generic response packet! ({})", err);
+            return Err(format!("Failed to send generic response packet! ({})", err));
         };
     }
+
+    Ok(())
 }
 
-pub fn handle_delete(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) {
+pub fn handle_delete(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) -> Result<(), String> {
     let delete_packet: DeletePacket = match bitcode::decode::<DeletePacket>(&data) {
         Ok(delete_packet) => delete_packet,
         Err(err) => {
-            warn!("Failed to decode list packet ({})", err);
-            return;
+            return Err(format!("Failed to decode list packet ({})", err));
         }
     };
 
     let peer_address = match stream.peer_addr() {
         Ok(addr) => addr.ip(),
         Err(err) => {
-            warn!("Failed to get peer_addr, closing connection. ({})", err);
-            return
+            return Err(format!("Failed to get peer_addr, closing connection. ({})", err));
         },
     };
 
     info!("Incoming deletion request [{}]: [{}]", peer_address, delete_packet.id);
 
     let Ok(mut server_database) = server_database.write() else {
-        warn!("Failed to obtain write access to the internal database!");
-        return;
+        return Err(String::from("Failed to obtain write access to the internal database!"));
     };
 
     if !server_database.content.contains_key(&delete_packet.id) || !server_database.data.contains_key(&delete_packet.id) {
-        warn!("Could not find id associated with any data");
-        return;
+        return Err(String::from("Could not find id associated with any data"));
     }
 
     server_database.content.remove(&delete_packet.id);
@@ -174,6 +179,8 @@ pub fn handle_delete(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
     };
 
     if let Err(err) = state.send_packet(stream, GenericResponsePacket::ID, bitcode::encode(&response), packet_sequence) {
-        warn!("Failed to send generic response packet! ({})", err);
+        return Err(format!("Failed to send generic response packet! ({})", err));
     };
+
+    Ok(())
 }
