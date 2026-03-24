@@ -8,17 +8,34 @@ use proto::packets::generic::{ContentMetadata, DeletePacket, GenericPacket, Gene
 use crate::data::database::{Content, UpserveDatabase};
 
 pub fn handle_client_packet(stream: &mut TcpStream, id: u8, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) {
+    let peer_address = match stream.peer_addr() {
+        Ok(addr) => addr.ip(),
+        Err(err) => {
+            warn!("Failed to get peer_addr, skipping incoming packet. ({}, ID: {})", err, id);
+            return;
+        },
+    };
+
     let response = match id {
-        ListPacket::ID => handle_list(stream, data, &state, server_database, packet_sequence),
-        UploadPacket::ID => handle_upload(stream, data, &state, server_database, packet_sequence),
-        DeletePacket::ID => handle_delete(stream, data, &state, server_database, packet_sequence),
+        ListPacket::ID => {
+            info!("[{}] Incoming list request", peer_address);
+            handle_list(stream, data, &state, server_database, packet_sequence)
+        },
+        UploadPacket::ID => {
+            info!("[{}] Incoming upload request", peer_address);
+            handle_upload(stream, data, &state, server_database, packet_sequence)
+        },
+        DeletePacket::ID => {
+            info!("[{}] Incoming deletion request", peer_address);
+            handle_delete(stream, data, &state, server_database, packet_sequence)
+        },
         id => {
             Err(format!("Received unknown packet from client! (ID: {})", id))
         }
     };
 
     if let Err(err) = response {
-        warn!("{}", err);
+        warn!("[{}] {}", peer_address, err);
 
         let error_response = GenericResponsePacket {
             r#type: ResponseType::ERROR,
@@ -143,15 +160,6 @@ pub fn handle_delete(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
             return Err(format!("Failed to decode list packet ({})", err));
         }
     };
-
-    let peer_address = match stream.peer_addr() {
-        Ok(addr) => addr.ip(),
-        Err(err) => {
-            return Err(format!("Failed to get peer_addr, closing connection. ({})", err));
-        },
-    };
-
-    info!("Incoming deletion request [{}]: [{}]", peer_address, delete_packet.id);
 
     let Ok(mut server_database) = server_database.write() else {
         return Err(String::from("Failed to obtain write access to the internal database!"));
