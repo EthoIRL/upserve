@@ -80,15 +80,6 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
     }
 
     if duplicate {
-        // let response = GenericResponsePacket {
-        //     r#type: ResponseType::ERROR,
-        //     message: "Cannot upload duplicated ID, please choose or generate a new one!".to_string(),
-        // };
-        //
-        // if let Err(err) = state.send_packet(stream, GenericResponsePacket::ID, bitcode::encode(&response), packet_sequence) {
-        //     return Err(format!("Failed to send generic response packet! ({})", err));
-        // };
-
         return Err(String::from("Upload requested to use an already claimed and duplicated id!"));
     }
 
