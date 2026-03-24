@@ -201,16 +201,6 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
 
         let mut packet_sequence: u64 = 0;
 
-        let peer_address = match stream.peer_addr() {
-            Ok(addr) => addr.ip(),
-            Err(err) => {
-                warn!("Failed to get peer_addr, closing connection. ({})", err);
-                return
-            },
-        };
-
-        info!("Client connected [{}]", peer_address);
-
         loop {
             match self.poll_packet(&mut stream, &mut buffer, &mut packet, &mut packet_sequence) {
                 Ok(data) => {
