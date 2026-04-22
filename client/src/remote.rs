@@ -106,7 +106,7 @@ pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, fi
     }
 
     info!("Sent all file chunks, waiting for response...");
-    state.generic_connection(stream, |stream, id, data| {
+    state.generic_connection(stream, |_, id, data| {
         match id {
             GenericResponsePacket::ID => {
                 let response: GenericResponsePacket = match bitcode::decode::<GenericResponsePacket>(&data) {
@@ -146,7 +146,7 @@ pub fn handle_delete(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, id
         error!("Failed to send deletion request, catastrophic error! ({})", err);
     }
 
-    state.generic_connection(stream, |stream, id, data| {
+    state.generic_connection(stream, |_, id, data| {
         match id {
             GenericResponsePacket::ID => {
                 let response: GenericResponsePacket = match bitcode::decode::<GenericResponsePacket>(&data) {
@@ -180,7 +180,7 @@ pub fn handle_list(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, pack
         error!("Failed to send chunk, catastrophic error! ({})", err);
     }
 
-    state.generic_connection(stream, |stream, id, data| {
+    state.generic_connection(stream, |_, id, data| {
         match id {
             ListPacket::ID => {
                 let list: ListPacket = match bitcode::decode::<ListPacket>(&data) {

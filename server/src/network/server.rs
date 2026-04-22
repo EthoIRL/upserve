@@ -1,6 +1,6 @@
 use io::Error;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
-use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::{Arc, RwLock};
 use std::sync::atomic::Ordering;
 use std::{io, thread};
