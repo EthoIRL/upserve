@@ -37,7 +37,7 @@ fn main() {
         Ok(config) => config,
         Err(err) => {
             error!("Failed to load config from disk!");
-            error!("{:#?}", err);
+            error!("{}", err);
             return;
         }
     };

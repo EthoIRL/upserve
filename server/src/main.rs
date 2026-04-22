@@ -26,7 +26,7 @@ fn main() {
         Ok(config) => config,
         Err(err) => {
             error!("failed to load config");
-            error!(err);
+            error!("{}", err);
             return;
         }
     };
