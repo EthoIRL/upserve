@@ -1,4 +1,4 @@
-use std::{env, thread};
+use std::env;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use std::sync::atomic::Ordering;
@@ -10,7 +10,7 @@ use proto::data::config::ServerConfig;
 use proto::data::state::State;
 use crate::data::database;
 use crate::data::database::{CheckpointOptions, UpserveDatabase};
-use crate::network::server;
+use crate::network::{server, web};
 
 pub mod network;
 pub mod data;
@@ -50,12 +50,8 @@ fn main() {
 
     setup_shutdown_handler(server_state.clone(), database.clone(), current_directory.join("content.db"));
 
-    let server_database_clone = database.clone();
-    let server_state_clone = server_state.clone();
-    thread::spawn(move || {
-        server::start_web_listener(server_state_clone, server_database_clone)
-            .expect("Failed to start web listener! Fatal error!");
-    });
+    web::start_web_listener(server_state.clone(), database.clone())
+        .expect("Failed to start web listener! Fatal error!");
 
     if let Err(err) = server::start_client_listener(server_state.clone(), database.clone()) {
         error!("Failed to start server client listener ({})", err);
