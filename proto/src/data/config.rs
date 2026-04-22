@@ -1,14 +1,13 @@
 use std::error::Error;
 use std::fs;
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::path::PathBuf;
 use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ClientConfig {
-    pub master_ip: IpAddr,
-    pub master_port: u16,
+    pub master: SocketAddr,
 
     // Any string; can be treated like a password.
     pub shared_secret: String,
@@ -19,8 +18,7 @@ pub struct ClientConfig {
 impl Default for ClientConfig {
     fn default() -> ClientConfig {
         ClientConfig {
-            master_ip: IpAddr::from_str("127.0.0.1").unwrap(),
-            master_port: 6242,
+            master: SocketAddr::new(IpAddr::V4(Ipv4Addr::BROADCAST), 6242),
             shared_secret: String::from("upserve-default-password-change!"),
             debug: false
         }
@@ -33,11 +31,8 @@ pub struct ServerConfig {
     // Ensures AES-256-GCM secure communications
     pub shared_secret: String,
 
-    pub ip: Option<IpAddr>,
-    pub port: Option<u16>,
-
-    pub web_ip: Option<IpAddr>,
-    pub web_port: Option<u16>,
+    pub master: SocketAddr,
+    pub web: SocketAddr,
 
     pub open_graph_url: String,
 
@@ -51,10 +46,8 @@ impl Default for ServerConfig {
     fn default() -> ServerConfig {
         ServerConfig {
             shared_secret: String::from("upserve-default-password-change!"),
-            ip: None,
-            port: Some(6242),
-            web_ip: Some(IpAddr::V4(Ipv4Addr::UNSPECIFIED)),
-            web_port: Some(80),
+            master: SocketAddr::new(IpAddr::V4(Ipv4Addr::BROADCAST), 6242),
+            web: SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 80),
             open_graph_url: String::from("http://0.0.0.0:80"),
             database_location: None,
             debug: true

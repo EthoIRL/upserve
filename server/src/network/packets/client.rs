@@ -1,6 +1,6 @@
 use std::net::TcpStream;
 use std::sync::{Arc, RwLock};
-use tracing::{error, info, warn};
+use tracing::{info, warn};
 use xxhash_rust::xxh3::xxh3_64;
 use proto::data::config::ServerConfig;
 use proto::data::state::State;

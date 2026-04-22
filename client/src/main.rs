@@ -36,7 +36,8 @@ fn main() {
     let config: ClientConfig = match config::load_config(home.join(".upserve").join("config.toml")) {
         Ok(config) => config,
         Err(err) => {
-            error!("Failed to load config: {:#?}", err);
+            error!("Failed to load config from disk!");
+            error!("{:#?}", err);
             return;
         }
     };
@@ -47,7 +48,7 @@ fn main() {
     proto::setup_exit_handler(client_state.clone());
 
     let mut packet_sequence: u64 = 0;
-    let stream = match TcpStream::connect((client_state.config.master_ip, client_state.config.master_port)) {
+    let stream = match TcpStream::connect(client_state.config.master) {
         Ok(stream) => stream,
         Err(err) => {
             error!("Error connecting to master server: {}", err);
@@ -55,8 +56,9 @@ fn main() {
         }
     };
 
+    info!("Connected to remote server ({}:{})", client_state.config.master.ip(), client_state.config.master.port());
+
     if let Some(command) = args.command {
-        info!("{:#?}", command);
         match command {
             Commands::Upload { path } => {
                 if let Err(err) = remote::handle_upload(stream, &client_state, &path, &mut packet_sequence) {

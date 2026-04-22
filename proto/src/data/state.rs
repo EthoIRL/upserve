@@ -12,7 +12,7 @@ use chrono::Utc;
 use rand::Rng;
 use rand::rngs::StdRng;
 use thiserror::Error;
-use tracing::{info, warn};
+use tracing::warn;
 use crate::packets::packet::{Challenge, HeaderPacket};
 
 pub struct State<T: Serialize + for<'a> Deserialize<'a> + Default> {

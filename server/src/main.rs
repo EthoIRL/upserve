@@ -51,21 +51,15 @@ fn main() {
 
     setup_shutdown_handler(server_state.clone(), database.clone(), current_directory.join("content.db"));
 
-    let ip = server_state.config.ip.unwrap_or_else(|| IpAddr::V4(Ipv4Addr::UNSPECIFIED));
-    let port = server_state.config.port.unwrap_or_else(|| 6242);
-
-    let web_ip = server_state.config.web_ip.unwrap_or_else(|| IpAddr::V4(Ipv4Addr::UNSPECIFIED));
-    let web_port = server_state.config.web_port.unwrap_or_else(|| 80);
-
     let server_database_clone = database.clone();
     let server_state_clone = server_state.clone();
     thread::spawn(move || {
-        server::start_web_listener(web_ip, web_port, server_state_clone, server_database_clone)
+        server::start_web_listener(server_state_clone, server_database_clone)
             .expect("Failed to start web listener! Fatal error!");
     });
 
-    if let Err(_) = server::start_client_listener(ip.clone(), port, server_state, database.clone()) {
-        error!("failed to start server listen (IP: {}, Port: {})", ip, port);
+    if let Err(err) = server::start_client_listener(server_state.clone(), database.clone()) {
+        error!("Failed to start server client listener ({})", err);
         return;
     }
 }

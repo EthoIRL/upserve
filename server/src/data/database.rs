@@ -10,7 +10,7 @@ use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use chrono::Utc;
 use thiserror::Error;
-use tracing::{info, warn};
+use tracing::warn;
 
 #[derive(Default, Encode, Decode)]
 pub struct UpserveDatabase {

@@ -1,6 +1,6 @@
 use io::Error;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
-use std::net::{IpAddr, Shutdown, TcpListener, TcpStream};
+use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, RwLock};
 use std::sync::atomic::Ordering;
 use std::{io, thread};
@@ -21,11 +21,11 @@ pub enum ServerStartError {
     Unknown,
 }
 
-pub fn start_client_listener(ip: IpAddr, port: u16, server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>) -> Result<(), ServerStartError> {
-    let listener = TcpListener::bind((ip, port))?;
+pub fn start_client_listener(server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>) -> Result<(), ServerStartError> {
+    let listener = TcpListener::bind(server_state.config.master)?;
     listener.set_nonblocking(true)?;
 
-    info!("Running internal listener on {}:{}", ip, port);
+    info!("Running internal listener on {}:{}", server_state.config.master.ip(), server_state.config.master.port());
 
     loop {
         if !server_state.running.load(Ordering::Relaxed) {
@@ -56,10 +56,10 @@ pub fn start_client_listener(ip: IpAddr, port: u16, server_state: Arc<State<Serv
     }
 }
 
-pub fn start_web_listener(ip: IpAddr, port: u16, server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>) -> Result<(), ServerStartError> {
-    let listener = TcpListener::bind((ip, port))?;
+pub fn start_web_listener(server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>) -> Result<(), ServerStartError> {
+    let listener = TcpListener::bind(server_state.config.web)?;
 
-    info!("Running web listener on {}:{}", ip, port);
+    info!("Running web listener on {}:{}", server_state.config.web.ip(), server_state.config.web.port());
 
     loop {
         if !server_state.running.load(Ordering::Relaxed) {

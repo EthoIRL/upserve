@@ -1,3 +1,5 @@
 shared_secret = "upserve-default-password-change!"
+master = "127.0.0.1:6242"
+web = "0.0.0.0:80"
 open_graph_url = "0.0.0.0:80"
 debug = true
