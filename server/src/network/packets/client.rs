@@ -1,6 +1,6 @@
 use std::net::TcpStream;
 use std::sync::{Arc, RwLock};
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 use xxhash_rust::xxh3::xxh3_64;
 use proto::data::config::ServerConfig;
 use proto::data::state::State;
@@ -8,34 +8,36 @@ use proto::packets::generic::{ContentMetadata, DeletePacket, GenericPacket, Gene
 use crate::data::database::{Content, UpserveDatabase};
 
 pub fn handle_client_packet(stream: &mut TcpStream, id: u8, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) {
-    let peer_address = match stream.peer_addr() {
-        Ok(addr) => addr.ip(),
+    match stream.peer_addr() {
+        Ok(addr) => {
+            info!("[{}:{}] Client requested packet [{}]", addr.ip(), addr.port(), id);
+        }
         Err(err) => {
-            warn!("Failed to get peer_addr, skipping incoming packet. ({}, ID: {})", err, id);
+            warn!("Failed to retrieve peer address! Requested packet [{}]", id);
+            error!("{}", err);
             return;
-        },
-    };
+        }
+    }
 
     let response = match id {
-        ListPacket::ID => {
-            info!("[{}] Incoming list request", peer_address);
-            handle_list(stream, data, &state, server_database, packet_sequence)
-        },
-        UploadPacket::ID => {
-            info!("[{}] Incoming upload request", peer_address);
-            handle_upload(stream, data, &state, server_database, packet_sequence)
-        },
-        DeletePacket::ID => {
-            info!("[{}] Incoming deletion request", peer_address);
-            handle_delete(stream, data, &state, server_database, packet_sequence)
-        },
+        ListPacket::ID => handle_list(stream, data, &state, server_database, packet_sequence),
+        UploadPacket::ID => handle_upload(stream, data, &state, server_database, packet_sequence),
+        DeletePacket::ID => handle_delete(stream, data, &state, server_database, packet_sequence),
         id => {
             Err(format!("Received unknown packet from client! (ID: {})", id))
         }
     };
 
     if let Err(err) = response {
-        warn!("[{}] {}", peer_address, err);
+        match stream.peer_addr() {
+            Ok(addr) => {
+                warn!("[{}:{}] {}", addr.ip(), addr.port(), err);
+            }
+            Err(_) => {
+                error!("Failed to retrieve peer address! Requested packet [{}]", id);
+                error!("Failed to handle [{}]: {}", id, err);
+            }
+        }
 
         let error_response = GenericResponsePacket {
             r#type: ResponseType::ERROR,

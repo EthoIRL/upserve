@@ -25,7 +25,7 @@ pub fn start_client_listener(server_state: Arc<State<ServerConfig>>, server_data
     let listener = TcpListener::bind(server_state.config.master)?;
     listener.set_nonblocking(true)?;
 
-    info!("Running internal listener on {}:{}", server_state.config.master.ip(), server_state.config.master.port());
+    info!("Ready & waiting for client connections! ({}:{})", server_state.config.master.ip(), server_state.config.master.port());
 
     loop {
         if !server_state.running.load(Ordering::Relaxed) {
@@ -34,6 +34,16 @@ pub fn start_client_listener(server_state: Arc<State<ServerConfig>>, server_data
 
         match listener.accept() {
             Ok((stream, _)) => {
+                match stream.peer_addr() {
+                    Ok(addr) => {
+                        info!("[{}:{}] New incoming client connection!", addr.ip(), addr.port());
+                    }
+                    Err(err) => {
+                        warn!("Failed to get inbound connection ip address! ({})", err);
+                        continue;
+                    }
+                }
+
                 let server_database_clone = server_database.clone();
                 let server_state = server_state.clone();
                 thread::spawn(move || {
@@ -59,7 +69,7 @@ pub fn start_client_listener(server_state: Arc<State<ServerConfig>>, server_data
 pub fn start_web_listener(server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>) -> Result<(), ServerStartError> {
     let listener = TcpListener::bind(server_state.config.web)?;
 
-    info!("Running web listener on {}:{}", server_state.config.web.ip(), server_state.config.web.port());
+    info!("Web interface ready & waiting for connections! (http://{}:{}/)", server_state.config.web.ip(), server_state.config.web.port());
 
     loop {
         if !server_state.running.load(Ordering::Relaxed) {

@@ -12,7 +12,7 @@ use chrono::Utc;
 use rand::Rng;
 use rand::rngs::StdRng;
 use thiserror::Error;
-use tracing::warn;
+use tracing::{info, warn};
 use crate::packets::packet::{Challenge, HeaderPacket};
 
 pub struct State<T: Serialize + for<'a> Deserialize<'a> + Default> {
@@ -75,14 +75,17 @@ pub enum PollError {
     #[error("Unknown I/O bound error occurred! ({0})")]
     Unknown(#[from] io::Error),
 
-    #[error("Failed to decrypt packet payload! (Corruption, or malicious intent unknown?)")]
+    #[error("Failed to decrypt packet payload! (Bad password, corruption, or malicious intent unknown?)")]
     Decryption,
 
     #[error("Packet took way too long; Replay attack or malformed packet? (Elapsed: {0}, Max: {1})")]
     Timing(i64, i64),
 
     #[error("Packet sequence mismatch! (Server: {0}, Client: {1})")]
-    Sequence(u64, u64)
+    Sequence(u64, u64),
+
+    #[error("Remote bound connection has disconnected")]
+    Disconnection
 }
 
 impl From<aes_gcm::Error> for SendError {
@@ -152,6 +155,10 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
                 return Err(PollError::ConnectionReset);
             }
 
+            if err.kind() == ErrorKind::UnexpectedEof {
+                return Err(PollError::Disconnection);
+            }
+
             return Err(PollError::Unknown(err));
         }
 
@@ -212,6 +219,12 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
                     match err {
                         PollError::IoBlock => {
                             continue;
+                        }
+                        PollError::Disconnection => {
+                            if let Ok(remote) = stream.peer_addr() {
+                                info!("[{}:{}] Client disconnected forcefully from the server", remote.ip(), remote.port());
+                            }
+                            break;
                         },
                         generic => {
                             warn!("{}", generic);
