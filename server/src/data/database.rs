@@ -120,7 +120,6 @@ impl UpserveDatabase {
     }
 }
 
-
 pub struct CheckpointOptions {
     pub delay: Duration,
 

@@ -50,11 +50,13 @@ fn main() {
 
     setup_shutdown_handler(server_state.clone(), database.clone(), current_directory.join("content.db"));
 
-    web::start_web_listener(server_state.clone(), database.clone())
-        .expect("Failed to start web listener! Fatal error!");
+    if let Err(err) = web::start_web_listener(server_state.clone(), database.clone()) {
+        error!("Failed to start frontend web server! ({})", err);
+        return;
+    }
 
     if let Err(err) = server::start_client_listener(server_state.clone(), database.clone()) {
-        error!("Failed to start server client listener ({})", err);
+        error!("Failed to start backend client server! ({})", err);
         return;
     }
 }
@@ -68,7 +70,7 @@ pub fn setup_shutdown_handler(server_state: Arc<State<ServerConfig>>, server_dat
             return;
         };
 
-        info!("Files: {}", database.content.len());
+        info!("{} files saved to disk!", database.content.len());
 
         if let Err(err) = database.save(&database_directory) {
             error!("Failed to save database to disk! (catastrophic error!) ({})", err);
