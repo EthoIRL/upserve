@@ -32,16 +32,16 @@ pub fn start_web_listener(server_state: Arc<State<ServerConfig>>, server_databas
                         return;
                     };
 
-                    match handle_web_connection(stream_copy, server_state, server_database_clone) {
-                        Ok(_) => (),
-                        Err(err) => {
-                            error!("{}", err);
-                            let close_response = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-
-                            let _ = stream.write_all(close_response.as_bytes());
-                            let _ = stream.flush();
-                            let _ = stream.shutdown(Shutdown::Both);
+                    if let Err(err) = handle_web_connection(stream_copy, server_state, server_database_clone) {
+                        if let Ok(addr) = stream.peer_addr() {
+                            error!("[{}:{}] {}", addr.ip(), addr.port(), err);
                         }
+
+                        const CLOSE_RESPONSE: &[u8] = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".as_bytes();
+
+                        let _ = stream.write_all(CLOSE_RESPONSE);
+                        let _ = stream.flush();
+                        let _ = stream.shutdown(Shutdown::Both);
                     }
                 });
             },
@@ -61,8 +61,8 @@ pub fn start_web_listener(server_state: Arc<State<ServerConfig>>, server_databas
 
 #[derive(Error, Debug)]
 pub enum MediaQueryError {
-    #[error("Query format invalid")]
-    Invalid,
+    #[error("Parser: [{0}]")]
+    Parsing(#[from] ParseError),
 
     #[error("Failed to write lock and acquire the internal database")]
     Database,
@@ -77,95 +77,124 @@ pub enum MediaQueryError {
     Unknown,
 }
 
+#[derive(Error, Debug)]
+pub enum ParseError {
+    #[error("Incoming request is large; length > 8192")]
+    Large(usize),
+
+    #[error("Method is not recognized")]
+    NoMethod,
+
+    #[error("Path is not recognized")]
+    NoPath,
+
+    #[error("Method is not GET")]
+    BadMethod,
+
+    #[error("Path is not deliminated")]
+    NoDeliminator,
+
+    #[error("Bad or invalid id requested")]
+    BadId
+}
+
+struct MediaRequest<'a> {
+    pub media_id: &'a str,
+    pub raw: bool,
+}
+
+impl<'a> MediaRequest<'a> {
+    fn parse(line: &'a str) -> Result<Self, ParseError> {
+        if line.len() > 8192 {
+            return Err(ParseError::Large(line.len()));
+        }
+
+        let mut request_parts = line.split_whitespace();
+
+        let method = request_parts.next().ok_or(ParseError::NoMethod)?;
+        let path = request_parts.next().ok_or(ParseError::NoPath)?;
+
+        if method != "GET" {
+            return Err(ParseError::BadMethod);
+        }
+
+        if !path.starts_with("/") {
+            return Err(ParseError::NoDeliminator);
+        }
+
+        let (path, raw) = match path.strip_suffix("&raw") {
+            Some(p) => (p, true),
+            None => (path, false)
+        };
+
+        let media_id = path.strip_prefix('/').unwrap_or(path);
+
+        if media_id.is_empty() {
+            return Err(ParseError::BadId);
+        };
+
+        if !media_id.chars().all(|char| ALLOWED_CHARACTERS.contains(char)) {
+            return Err(ParseError::BadId);
+        }
+
+        Ok(Self {
+            media_id,
+            raw,
+        })
+    }
+}
+
 pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>) -> Result<(), MediaQueryError> {
-    let mut reader = BufReader::new(&mut stream);
-    let mut request_line = String::new();
-    reader.read_line(&mut request_line)?;
+    let mut request_reader = BufReader::new(&mut stream);
 
-    let arguments: Vec<&str> = request_line
-        .split_whitespace()
-        .collect();
+    let mut line = String::new();
+    request_reader.read_line(&mut line)?;
 
-    if arguments.len() != 3 {
-        return Err(MediaQueryError::Invalid);
+    let request = MediaRequest::parse(&line)?;
+
+    match stream.peer_addr() {
+        Ok(addr) => {
+            info!("[{}:{}] Connection requested media (ID: {}, Raw: {})", addr.ip(), addr.port(), request.media_id, request.raw);
+        }
+        Err(err) => {
+            warn!("Failed to retrieve peer address during web request! ({})", err);
+            return Err(MediaQueryError::Unknown)
+        }
     }
 
-    if arguments[0] != "GET" {
-        return Err(MediaQueryError::Invalid);
-    }
+    let database = server_database.read().map_err(|_| MediaQueryError::Database)?;
+    let content = database.content.get(request.media_id).ok_or(MediaQueryError::NotFound)?;
+    let data = database.data.get(request.media_id).ok_or(MediaQueryError::NotFound)?;
 
-    if arguments[1].len() > 8192 {
-        return Err(MediaQueryError::Invalid);
-    }
+    let file_name = format!("{}.{}", content.meta_data.name, content.meta_data.ext);
 
-    if !arguments[1].starts_with("/") {
-        return Err(MediaQueryError::Invalid);
-    }
-
-    let mut media_id = arguments[1].split_at(1).1
-        .to_string();
-
-
-    let is_raw = media_id.contains("&raw");
-    let split_media_id: Vec<&str> = media_id.split("&raw").collect::<Vec<_>>();
-
-    if split_media_id.is_empty() {
-        return Err(MediaQueryError::Invalid);
-    }
-
-    if split_media_id.len() <= 1 && is_raw {
-        return Err(MediaQueryError::Invalid);
-    }
-
-    media_id = match split_media_id.first() {
-        Some(id) => id.to_string(),
-        None => return Err(MediaQueryError::Invalid)
-    };
-
-    if !media_id.chars().all(|char| ALLOWED_CHARACTERS.contains(char)) {
-        return Err(MediaQueryError::Invalid);
-    }
-
-    let database = server_database.write()
-        .map_err(|_| MediaQueryError::Database)?;
-
-    info!("Connection requested media_id: ({})", media_id);
-
-    let request_content = database.content.get(&media_id)
-        .ok_or(MediaQueryError::NotFound)?;
-
-    let request_data = database.data.get(&media_id)
-        .ok_or(MediaQueryError::NotFound)?;
-
-    let file_name = format!("{}.{}", request_content.meta_data.name, request_content.meta_data.ext);
-
-    let (og_type, og_tag, og_mime, html_tag) = match request_content.meta_data.mime_type.as_str() {
+    let (og_type, og_tag, og_mime, html_tag) = match content.meta_data.mime_type.as_str() {
         m if m.starts_with("video/") => (
             "video.other",
-            format!(r#"<meta property="og:video" content="{}/{}&raw">"#, server_state.config.open_graph_url, media_id),
+            format!(r#"<meta property="og:video" content="{}/{}&raw">"#, server_state.config.open_graph_url, request.media_id),
             format!(r#"<meta property="og:video:type" content="{}">"#, m),
-            format!(r#"<video controls src="/{}&raw"></video>"#, media_id)
+            format!(r#"<video controls src="/{}&raw"></video>"#, request.media_id)
         ),
         m if m.starts_with("image/") => (
             "website",
-            format!(r#"<meta property="og:image" content="{}/{}&raw">"#, server_state.config.open_graph_url, media_id),
+            format!(r#"<meta property="og:image" content="{}/{}&raw">"#, server_state.config.open_graph_url, request.media_id),
             format!(r#"<meta property="og:image:type" content="{}">"#, m),
-            format!(r#"<img src="/{}&raw">"#, media_id)
+            format!(r#"<img src="/{}&raw">"#, request.media_id)
         ),
         m if m.starts_with("audio/") => (
             "website",
-            format!(r#"<meta property="og:audio" content="{}/{}&raw">"#, server_state.config.open_graph_url, media_id),
+            format!(r#"<meta property="og:audio" content="{}/{}&raw">"#, server_state.config.open_graph_url, request.media_id),
             format!(r#"<meta property="og:audio:type" content="{}">"#, m),
-            format!(r#"<audio controls src="/{}&raw"></audio>"#, media_id)
+            format!(r#"<audio controls src="/{}&raw"></audio>"#, request.media_id)
         ),
         _ => {
-            write_raw_data(&mut stream, &request_content.meta_data.mime_type, &file_name, request_data)?;
+            write_raw_data(&mut stream, &content.meta_data.mime_type, &file_name, data)?;
             return Ok(());
         },
     };
 
-    if is_raw {
-        write_raw_data(&mut stream, &request_content.meta_data.mime_type, &file_name, request_data)?;
+    if request.raw {
+        write_raw_data(&mut stream, &content.meta_data.mime_type, &file_name, data)?;
         return Ok(());
     }
 
@@ -185,8 +214,8 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
             </body>
             </html>
         "#,
-        mid = media_id,
-        name = request_content.meta_data.name,
+        mid = request.media_id,
+        name = content.meta_data.name,
     );
 
     write!(

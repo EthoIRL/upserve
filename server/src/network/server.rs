@@ -2,7 +2,7 @@ use std::io::ErrorKind;
 use std::net::TcpListener;
 use std::sync::{Arc, RwLock};
 use std::sync::atomic::Ordering;
-use std::{io, thread};
+use std::thread;
 use std::time::Duration;
 use tracing::{info, warn};
 use proto::data::config::ServerConfig;
