@@ -21,14 +21,14 @@ fn main() {
     let home = match env::home_dir() {
         Some(home) => home,
         None => {
-            error!("Couldn't find home directory, see https://doc.rust-lang.org/std/env/fn.home_dir.html");
+            error!("[*] [UpServe] Couldn't find home directory, see https://doc.rust-lang.org/std/env/fn.home_dir.html");
             return;
         }
     };
 
     if !home.join(".upserve").exists() {
         if fs::create_dir(home.join(".upserve")).is_err() {
-            error!("Failed to create .upserve directory in your home folder...");
+            error!("[*] [UpServe] Failed to create .upserve directory in your home folder...");
             return;
         }
     }
@@ -36,7 +36,7 @@ fn main() {
     let config: ClientConfig = match config::load_config(home.join(".upserve").join("config.toml")) {
         Ok(config) => config,
         Err(err) => {
-            error!("Failed to load config from disk!");
+            error!("[*] [UpServe] Failed to load config from disk!");
             error!("{}", err);
             return;
         }
@@ -47,6 +47,8 @@ fn main() {
 
     proto::setup_exit_handler(client_state.clone());
 
+    info!("[*] [UpServe] Attempting to connect to remote server... ({}:{})", client_state.config.master.ip(), client_state.config.master.port());
+
     let mut packet_sequence: u64 = 0;
     let stream = match TcpStream::connect(client_state.config.master) {
         Ok(stream) => stream,
@@ -56,7 +58,7 @@ fn main() {
         }
     };
 
-    info!("Connected to remote server ({}:{})", client_state.config.master.ip(), client_state.config.master.port());
+    info!("[*] [UpServe] Connected to remote server ({}:{})", client_state.config.master.ip(), client_state.config.master.port());
 
     if let Some(command) = args.command {
         match command {
