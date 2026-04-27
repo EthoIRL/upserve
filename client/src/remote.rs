@@ -60,17 +60,19 @@ pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, fi
 
     let file_hash = xxh3_64(&data);
 
-    let file_mime = infer::get(&data)
-        .ok_or(UploadError::Mime)?;
+    let file_mime = infer::get(&data);
 
     // TODO: We can easily support generic text/markdown files being viewed
 
-    let file_type = match file_mime.matcher_type() {
-        MatcherType::Audio => ContentType::Audio,
-        MatcherType::Image => ContentType::Image,
-        MatcherType::Text => ContentType::Text,
-        MatcherType::Video => ContentType::Video,
-        _ => ContentType::Other
+    let file_type = match file_mime {
+        None => ContentType::Other,
+        Some(r#type) => match r#type.matcher_type() {
+            MatcherType::Audio => ContentType::Audio,
+            MatcherType::Image => ContentType::Image,
+            MatcherType::Text => ContentType::Text,
+            MatcherType::Video => ContentType::Video,
+            _ => ContentType::Other
+        }
     };
 
     let data_chunks: Vec<Vec<u8>> = data.chunks(65536)
@@ -93,7 +95,8 @@ pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, fi
                 size: file_size as u32,
                 length: None,
                 r#type: file_type.clone(),
-                mime_type: file_mime.to_string(),
+                mime_type: file_mime.map(|mime| mime.to_string())
+                    .unwrap_or("application/octet-stream".to_string()),
                 upload_date: Utc::now().timestamp(),
             } ,
             file_hash,
