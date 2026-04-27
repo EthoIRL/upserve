@@ -7,6 +7,7 @@ use std::sync::Arc;
 use chrono::{Local, TimeZone, Utc};
 use comfy_table::{Attribute, Cell, Color, ContentArrangement, Table};
 use comfy_table::modifiers::UTF8_ROUND_CORNERS;
+use comfy_table::presets::{UTF8_FULL, UTF8_FULL_CONDENSED};
 use human_bytes::human_bytes;
 use infer::MatcherType;
 use thiserror::Error;
@@ -178,7 +179,8 @@ pub fn handle_list(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, pack
 
                 let mut table = Table::new();
                 table
-                    .load_preset(UTF8_ROUND_CORNERS)
+                    .load_preset(UTF8_FULL_CONDENSED)
+                    .apply_modifier(UTF8_ROUND_CORNERS)
                     .set_content_arrangement(ContentArrangement::Dynamic)
                     .set_header(vec![
                         Cell::new("ID").fg(Color::Cyan).add_attribute(Attribute::Bold),
