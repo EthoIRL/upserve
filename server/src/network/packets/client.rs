@@ -1,23 +1,14 @@
-use std::net::TcpStream;
+use std::net::{SocketAddr, TcpStream};
 use std::sync::{Arc, RwLock};
-use tracing::{error, info, warn};
+use tracing::{info, warn};
 use xxhash_rust::xxh3::xxh3_64;
 use proto::data::config::ServerConfig;
 use proto::data::state::State;
 use proto::packets::generic::{ContentMetadata, DeletePacket, GenericPacket, GenericResponsePacket, ListPacket, ResponseType, UploadPacket};
 use crate::data::database::{Content, UpserveDatabase};
 
-pub fn handle_client_packet(stream: &mut TcpStream, id: u8, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) {
-    match stream.peer_addr() {
-        Ok(addr) => {
-            info!("[{}:{}] Client requested packet [{}]", addr.ip(), addr.port(), id);
-        }
-        Err(err) => {
-            warn!("Failed to retrieve peer address! Requested packet [{}]", id);
-            error!("{}", err);
-            return;
-        }
-    }
+pub fn handle_client_packet(stream: &mut TcpStream, peer_address: SocketAddr, id: u8, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) {
+    info!("[{}:{}] Client requested packet [{}]", peer_address.ip(), peer_address.port(), id);
 
     let response = match id {
         ListPacket::ID => handle_list(stream, data, &state, server_database, packet_sequence),
@@ -29,22 +20,14 @@ pub fn handle_client_packet(stream: &mut TcpStream, id: u8, data: Vec<u8>, state
     };
 
     if let Err(err) = response {
-        match stream.peer_addr() {
-            Ok(addr) => {
-                warn!("[{}:{}] {}", addr.ip(), addr.port(), err);
-            }
-            Err(_) => {
-                error!("Failed to retrieve peer address! Requested packet [{}]", id);
-                error!("Failed to handle [{}]: {}", id, err);
-            }
-        }
+        warn!("[{}:{}] {}", peer_address.ip(), peer_address.port(), err);
 
         let error_response = GenericResponsePacket {
             r#type: ResponseType::ERROR,
             message: err
         };
 
-        if let Err(err) = state.send_packet(stream, GenericResponsePacket::ID, bitcode::encode(&error_response), packet_sequence) {
+        if let Err(err) = state.send_packet(error_response, stream, packet_sequence) {
             warn!("Failed to send generic response packet! ({})", err);
         };
     }
@@ -61,10 +44,10 @@ pub fn handle_list(stream: &mut TcpStream, _: Vec<u8>, state: &Arc<State<ServerC
         .collect();
 
     let list_packet = ListPacket {
-        meta_data,
+        meta_data
     };
 
-    if let Err(err) = state.send_packet(stream, ListPacket::ID, bitcode::encode(&list_packet), packet_sequence) {
+    if let Err(err) = state.send_packet(list_packet, stream, packet_sequence) {
         return Err(format!("Failed to send list packet! ({})", err));
     };
 
@@ -145,12 +128,7 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
         let full_file_hash: u64 = xxh3_64(&chunks.concat());
 
         let response = match database.content.get(&upload_id) {
-            None => {
-                GenericResponsePacket {
-                    r#type: ResponseType::ERROR,
-                    message: String::from("Failed to retrieve upload files during validation phase!")
-                }
-            }
+            None => return Err(String::from("Failed to retrieve upload files during validation phase!")),
             Some(content) => {
                 match full_file_hash == content.file_hash {
                     true => {
@@ -160,21 +138,16 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
                         }
                     }
                     false => {
-                        GenericResponsePacket {
-                            r#type: ResponseType::ERROR,
-                            message: String::from("File does not match final hash validation, try reuploading")
-                        }
+                        database.content.remove(&upload_id);
+                        database.data.remove(&upload_id);
+
+                        return Err(String::from("File does not match final hash validation, try reuploading"));
                     }
                 }
             }
         };
         
-        if response.r#type == ResponseType::ERROR {
-            database.content.remove(&upload_id);
-            database.data.remove(&upload_id);
-        }
-
-        if let Err(err) = state.send_packet(stream, GenericResponsePacket::ID, bitcode::encode(&response), packet_sequence) {
+        if let Err(err) = state.send_packet(response, stream, packet_sequence) {
             return Err(format!("Failed to send generic response packet! ({})", err));
         };
     }
@@ -206,7 +179,7 @@ pub fn handle_delete(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
         message: String::new()
     };
 
-    if let Err(err) = state.send_packet(stream, GenericResponsePacket::ID, bitcode::encode(&response), packet_sequence) {
+    if let Err(err) = state.send_packet(response, stream, packet_sequence) {
         return Err(format!("Failed to send generic response packet! ({})", err));
     };
 

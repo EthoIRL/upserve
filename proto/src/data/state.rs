@@ -13,6 +13,7 @@ use rand::Rng;
 use rand::rngs::StdRng;
 use thiserror::Error;
 use tracing::{info, warn};
+use crate::packets::generic::GenericPacket;
 use crate::packets::packet::{Challenge, HeaderPacket};
 
 pub struct State<T: Serialize + for<'a> Deserialize<'a> + Default> {
@@ -112,7 +113,11 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
         }
     }
     
-    pub fn send_packet(&self, stream: &mut TcpStream, packet_id: u8, packet_data: Vec<u8>, packet_sequence: &mut u64) -> Result<(), SendError> {
+    pub fn send_packet<P: GenericPacket + bitcode::Encode>(&self, packet: P, stream: &mut TcpStream, packet_sequence: &mut u64) -> Result<(), SendError> {
+        self.send_raw_packet(stream, P::ID, bitcode::encode(&packet), packet_sequence)
+    }
+    
+    fn send_raw_packet(&self, stream: &mut TcpStream, packet_id: u8, packet_data: Vec<u8>, packet_sequence: &mut u64) -> Result<(), SendError> {
         let nonce_bytes = &self.atomic_nonce.generate();
         let nonce = Nonce::from_slice(nonce_bytes);
         
