@@ -75,7 +75,7 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
     let upload_packet: UploadPacket = match bitcode::decode::<UploadPacket>(&data) {
         Ok(upload_packet) => upload_packet,
         Err(err) => {
-            return Err(format!("Failed to decode incoming list packet! ({})", err));
+            return Err(format!("Failed to decode incoming upload packet! ({})", err));
         }
     };
 
@@ -113,7 +113,7 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
     }
 
     let chunks = database.data
-        .entry(upload_id)
+        .entry(upload_id.clone())
         .or_insert_with(|| {
             let mut vec: Vec<Vec<u8>> = Vec::with_capacity(upload_packet.total_chunks as usize);
             vec.resize(upload_packet.total_chunks as usize, Vec::with_capacity(upload_packet.chunk_data.len()));
@@ -121,7 +121,7 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
             vec
         });
 
-    if upload_packet.chunk as usize > chunks.len() {
+    if upload_packet.chunk as usize >= chunks.len() {
         return Err(format!("Corrupted or invalid max chunks needed! (Server: {}+1, Client: {})", chunks.len(), upload_packet.chunk));
     }
 
@@ -141,11 +141,38 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
     *requested_chunk = upload_packet.chunk_data;
 
     if upload_packet.total_chunks == (upload_packet.chunk + 1) {
-        info!("Sending end of chunk receiving validation response");
-        let response = GenericResponsePacket {
-            r#type: ResponseType::OK,
-            message: String::new()
+        info!("Computing end of file chunk validation response");
+        let full_file_hash: u64 = xxh3_64(&chunks.concat());
+
+        let response = match database.content.get(&upload_id) {
+            None => {
+                GenericResponsePacket {
+                    r#type: ResponseType::ERROR,
+                    message: String::from("Failed to retrieve upload files during validation phase!")
+                }
+            }
+            Some(content) => {
+                match full_file_hash == content.file_hash {
+                    true => {
+                        GenericResponsePacket {
+                            r#type: ResponseType::OK,
+                            message: String::new()
+                        }
+                    }
+                    false => {
+                        GenericResponsePacket {
+                            r#type: ResponseType::ERROR,
+                            message: String::from("File does not match final hash validation, try reuploading")
+                        }
+                    }
+                }
+            }
         };
+        
+        if response.r#type == ResponseType::ERROR {
+            database.content.remove(&upload_id);
+            database.data.remove(&upload_id);
+        }
 
         if let Err(err) = state.send_packet(stream, GenericResponsePacket::ID, bitcode::encode(&response), packet_sequence) {
             return Err(format!("Failed to send generic response packet! ({})", err));
@@ -159,7 +186,7 @@ pub fn handle_delete(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
     let delete_packet: DeletePacket = match bitcode::decode::<DeletePacket>(&data) {
         Ok(delete_packet) => delete_packet,
         Err(err) => {
-            return Err(format!("Failed to decode list packet ({})", err));
+            return Err(format!("Failed to decode delte packet ({})", err));
         }
     };
 

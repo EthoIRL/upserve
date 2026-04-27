@@ -71,7 +71,7 @@ impl GenericPacket for GenericResponsePacket {
     const ID: u8 = 0x04;
 }
 
-#[derive(Serialize, Deserialize, Decode, Encode, Clone, Debug)]
+#[derive(Serialize, Deserialize, Decode, Encode, Clone, Debug, PartialOrd, PartialEq)]
 pub enum ResponseType {
     OK,
     ERROR
