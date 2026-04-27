@@ -48,6 +48,14 @@ impl GenericPacket for DeletePacket {
     const ID: u8 = 0x03;
 }
 
+impl DeletePacket {
+    pub fn new(id: String) -> Self {
+        Self {
+            id,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Decode, Encode, Clone, Debug)]
 pub struct ContentMetadata {
     pub id: String,

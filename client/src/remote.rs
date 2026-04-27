@@ -101,8 +101,9 @@ pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, fi
             chunk_hash,
             chunk_data,
         };
+        
 
-        if let Err(err) = state.send_packet(&mut stream, UploadPacket::ID, bitcode::encode(&chunk_upload_packet), packet_sequence) {
+        if let Err(err) = state.send_packet(chunk_upload_packet, &mut stream, packet_sequence) {
             error!("Failed to send chunk, catastrophic error! ({})", err);
         }
     }
@@ -139,12 +140,9 @@ pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, fi
 }
 
 pub fn handle_delete(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, id: &String, packet_sequence: &mut u64) -> io::Result<()> {
-    let delete_request = DeletePacket {
-        id: id.clone(),
-    };
-
     info!("[*] [UpServe] Sending deletion request: {}", id);
-    if let Err(err) = state.send_packet(&mut stream, DeletePacket::ID, bitcode::encode(&delete_request), packet_sequence) {
+    
+    if let Err(err) = state.send_packet(DeletePacket::new(id.clone()), &mut stream, packet_sequence) {
         error!("[*] [UpServe] Failed to send deletion request, catastrophic error! ({})", err);
     }
 
@@ -178,7 +176,7 @@ pub fn handle_delete(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, id
 }
 
 pub fn handle_list(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, packet_sequence: &mut u64) -> io::Result<()> {
-    if let Err(err) = state.send_packet(&mut stream, ListPacket::ID, vec![], packet_sequence) {
+    if let Err(err) = state.send_raw_packet(&mut stream, ListPacket::ID, vec![], packet_sequence) {
         error!("[*] [UpServe] Failed to send chunk, catastrophic error! ({})", err);
     }
 

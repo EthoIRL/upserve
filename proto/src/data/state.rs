@@ -117,7 +117,7 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
         self.send_raw_packet(stream, P::ID, bitcode::encode(&packet), packet_sequence)
     }
     
-    fn send_raw_packet(&self, stream: &mut TcpStream, packet_id: u8, packet_data: Vec<u8>, packet_sequence: &mut u64) -> Result<(), SendError> {
+    pub fn send_raw_packet(&self, stream: &mut TcpStream, packet_id: u8, packet_data: Vec<u8>, packet_sequence: &mut u64) -> Result<(), SendError> {
         let nonce_bytes = &self.atomic_nonce.generate();
         let nonce = Nonce::from_slice(nonce_bytes);
         
