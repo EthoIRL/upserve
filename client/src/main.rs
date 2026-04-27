@@ -3,7 +3,7 @@ use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::Duration;
 use clap::Parser;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use tracing_subscriber::FmtSubscriber;
 use proto::data::config;
 use proto::data::config::ClientConfig;
@@ -67,6 +67,10 @@ fn main() {
 
     if stream.set_write_timeout(Some(Duration::from_secs(15))).is_err() {
         error!("[*] [UpServe] Failed to set stream write timeout");
+    }
+
+    if stream.set_nodelay(true).is_err() {
+        warn!("[*] [UpServe] Failed to set nagle's algorithm to false; larger uploads may fail!");
     }
 
     if let Some(command) = args.command {
