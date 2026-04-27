@@ -9,7 +9,8 @@ use comfy_table::{Attribute, Cell, Color, ContentArrangement, Table};
 use comfy_table::modifiers::UTF8_ROUND_CORNERS;
 use comfy_table::presets::{UTF8_FULL, UTF8_FULL_CONDENSED};
 use human_bytes::human_bytes;
-use infer::MatcherType;
+use indicatif::{ProgressBar, ProgressStyle};
+use infer::{MatcherType, Type};
 use thiserror::Error;
 use tracing::{error, info, warn};
 use xxhash_rust::xxh3::xxh3_64;
@@ -84,6 +85,14 @@ pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, fi
     let file_id = proto::generate_id(ID_LENGTH);
     info!("[*] [UpServe] ID Generated: {}", &file_id);
 
+    let progress_bar = ProgressBar::new(file_size as u64);
+    progress_bar
+        .set_style(
+            ProgressStyle::with_template("{spinner:.green} [{elapsed_precise}] [{wide_bar:.cyan/blue}] {decimal_bytes}/{decimal_total_bytes} ({decimal_bytes_per_sec}, {eta})")
+                .unwrap_or(ProgressStyle::default_bar())
+                .progress_chars("#>-")
+        );
+
     for (chunk_index, chunk_data) in data_chunks.into_iter().enumerate() {
         let chunk_hash = xxh3_64(&chunk_data);
 
@@ -109,7 +118,10 @@ pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, fi
         if let Err(err) = state.send_packet(chunk_upload_packet, &mut stream, packet_sequence) {
             error!("Failed to send chunk, catastrophic error! ({})", err);
         }
+
+        progress_bar.set_position(chunk_index as u64 * 65536u64);
     }
+    progress_bar.finish();
 
     info!("[*] [UpServe] Sent all file chunks, waiting for response...");
     state.generic_connection(stream, |_, id, data| {
