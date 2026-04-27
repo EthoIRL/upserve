@@ -37,9 +37,6 @@ pub enum UploadError {
     #[error("Corrupted or invalid max chunks needed! (Server: {0}+1 Client: {1})")]
     ChunkMismatch(usize, u32),
 
-    #[error("Chunk index does not exist (Server [..{0}], Client requested: [{1}])")]
-    ChunkIndex(usize, u32),
-
     #[error("Chunk remote chunk hash does not match computed (S:{0} != C:{1})")]
     CorruptChunk(u64, u64),
 
