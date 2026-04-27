@@ -14,6 +14,14 @@ impl GenericPacket for ListPacket {
     const ID: u8 = 0x01;
 }
 
+impl ListPacket {
+    pub fn new(meta_data: Vec<ContentMetadata>) -> Self {
+        Self {
+            meta_data
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Decode, Encode, Debug)]
 pub struct UploadPacket {
     pub meta_data: ContentMetadata,
@@ -69,6 +77,29 @@ pub struct GenericResponsePacket {
 
 impl GenericPacket for GenericResponsePacket {
     const ID: u8 = 0x04;
+}
+
+impl GenericResponsePacket {
+    pub fn new(r#type: ResponseType, message: String) -> Self {
+        Self {
+            r#type,
+            message,
+        }
+    }
+    
+    pub fn ok() -> Self {
+        Self {
+            r#type: ResponseType::OK,
+            message: String::default(),
+        }
+    }
+
+    pub fn error(message: String) -> Self {
+        Self {
+            r#type: ResponseType::ERROR,
+            message,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Decode, Encode, Clone, Debug, PartialOrd, PartialEq)]

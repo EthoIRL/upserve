@@ -1,0 +1,57 @@
+use std::sync::PoisonError;
+use thiserror::Error;
+use proto::data::state::SendError;
+
+#[derive(Error, Debug)]
+pub enum GenericError {
+    #[error("Failed to obtain read/write access to the internal database")]
+    Database,
+    
+    #[error("Failed to send packet ({0})")]
+    Packet(#[from] SendError),
+
+    #[error("Failed to decode packet ({0})")]
+    Decode(#[from] bitcode::Error),
+    
+    #[error(transparent)]
+    Delete(#[from] DeleteError),
+
+    #[error(transparent)]
+    Upload(#[from] UploadError),
+
+    #[error("Client sent an unknown packet id ({0})")]
+    Unknown(u8)
+}
+
+impl<T> From<PoisonError<T>> for GenericError {
+    fn from(_: PoisonError<T>) -> Self {
+        Self::Database
+    }
+}
+
+#[derive(Error, Debug)]
+pub enum UploadError {
+    #[error("Media with the associated id already exists")]
+    Duplicate,
+    
+    #[error("Corrupted or invalid max chunks needed! (Server: {0}+1 Client: {1})")]
+    ChunkMismatch(usize, u32),
+
+    #[error("Chunk index does not exist (Server [..{0}], Client requested: [{1}])")]
+    ChunkIndex(usize, u32),
+
+    #[error("Chunk remote chunk hash does not match computed (S:{0} != C:{1})")]
+    CorruptChunk(u64, u64),
+
+    #[error("Corruption occurred in an unknown location")]
+    Corruption,
+    
+    #[error("File hash does not match (S:{0} != C:{1})")]
+    Hash(u64, u64)
+}
+
+#[derive(Error, Debug)]
+pub enum DeleteError {
+    #[error("Couldn't any media associated with the id")]
+    Id
+}
