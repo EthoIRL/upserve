@@ -1,6 +1,7 @@
 use std::{env, fs};
 use std::net::TcpStream;
 use std::sync::Arc;
+use std::time::Duration;
 use clap::Parser;
 use tracing::{error, info};
 use tracing_subscriber::FmtSubscriber;
@@ -59,6 +60,14 @@ fn main() {
     };
 
     info!("[*] [UpServe] Connected to remote server ({}:{})", client_state.config.master.ip(), client_state.config.master.port());
+
+    if stream.set_read_timeout(Some(Duration::from_secs(15))).is_err() {
+        error!("[*] [UpServe] Failed to set stream read timeout");
+    }
+
+    if stream.set_write_timeout(Some(Duration::from_secs(15))).is_err() {
+        error!("[*] [UpServe] Failed to set stream write timeout");
+    }
 
     if let Some(command) = args.command {
         match command {
