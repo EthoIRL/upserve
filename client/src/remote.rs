@@ -101,7 +101,6 @@ pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, fi
             chunk_hash,
             chunk_data,
         };
-        
 
         if let Err(err) = state.send_packet(chunk_upload_packet, &mut stream, packet_sequence) {
             error!("Failed to send chunk, catastrophic error! ({})", err);
@@ -112,25 +111,17 @@ pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, fi
     state.generic_connection(stream, |_, id, data| {
         match id {
             GenericResponsePacket::ID => {
-                let response: GenericResponsePacket = match bitcode::decode::<GenericResponsePacket>(&data) {
-                    Ok(response) => response,
-                    Err(err) => {
-                        warn!("[*] [UpServe] Failed to response packet ({})", err);
-                        return false;
-                    }
+                let Ok(response) = bitcode::decode::<GenericResponsePacket>(&data) else {
+                    error!("[*] [UpServe] Failed to decode response packet");
+                    return false;
                 };
 
                 match response.r#type {
-                    ResponseType::OK => {
-                        info!("[*] [UpServe] File successfully uploaded!");
-                    }
-                    ResponseType::ERROR => {
-                        warn!("[*] [UpServe] Failed to upload file ({})", response.message);
-
-                    }
+                    ResponseType::OK => info!("[*] [UpServe] File successfully uploaded!"),
+                    ResponseType::ERROR => error!("[*] [UpServe] Failed to upload file ({})", response.message)
                 }
             }
-            _ => warn!("[*] [UpServe] Upload parser cannot handle unknown packet! (ID: {})", id),
+            _ => error!("[*] [UpServe] Upload parser cannot handle unknown packet! (ID: {})", id)
         }
 
         return false;
@@ -141,7 +132,7 @@ pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, fi
 
 pub fn handle_delete(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, id: &String, packet_sequence: &mut u64) -> io::Result<()> {
     info!("[*] [UpServe] Sending deletion request: {}", id);
-    
+
     if let Err(err) = state.send_packet(DeletePacket::new(id.clone()), &mut stream, packet_sequence) {
         error!("[*] [UpServe] Failed to send deletion request, catastrophic error! ({})", err);
     }
@@ -149,25 +140,17 @@ pub fn handle_delete(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, id
     state.generic_connection(stream, |_, id, data| {
         match id {
             GenericResponsePacket::ID => {
-                let response: GenericResponsePacket = match bitcode::decode::<GenericResponsePacket>(&data) {
-                    Ok(response) => response,
-                    Err(err) => {
-                        warn!("[*] [UpServe] Failed to response packet ({})", err);
-                        return false;
-                    }
+                let Ok(response) = bitcode::decode::<GenericResponsePacket>(&data) else {
+                    error!("[*] [UpServe] Failed to decode response packet");
+                    return false;
                 };
 
                 match response.r#type {
-                    ResponseType::OK => {
-                        info!("[*] [UpServe] File successfully deleted!");
-                    }
-                    ResponseType::ERROR => {
-                        warn!("[*] [UpServe] Failed to delete file ({})", response.message);
-
-                    }
+                    ResponseType::OK => info!("[*] [UpServe] File successfully deleted!"),
+                    ResponseType::ERROR => warn!("[*] [UpServe] Failed to delete file ({})", response.message)
                 }
             }
-            _ => warn!("[*] [UpServe] Upload parser cannot handle unknown packet! (ID: {})", id),
+            _ => error!("[*] [UpServe] Delete parser cannot handle unknown packet! (ID: {})", id)
         }
         false
     });
@@ -183,15 +166,12 @@ pub fn handle_list(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, pack
     state.generic_connection(stream, |_, id, data| {
         match id {
             ListPacket::ID => {
-                let list: ListPacket = match bitcode::decode::<ListPacket>(&data) {
-                    Ok(list) => list,
-                    Err(err) => {
-                        warn!("[*] [UpServe] Failed to response packet ({})", err);
-                        return false;
-                    }
+                let Ok(list_packet) = bitcode::decode::<ListPacket>(&data) else {
+                    error!("[*] [UpServe] Failed to decode response packet");
+                    return false;
                 };
 
-                if list.meta_data.is_empty() {
+                if list_packet.meta_data.is_empty() {
                     info!("[*] [UpServe] Couldn't find any uploads!");
                     return false;
                 }
@@ -208,9 +188,9 @@ pub fn handle_list(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, pack
                         Cell::new("Modified (local)").add_attribute(Attribute::Bold),
                     ]);
 
-                let total_size = list.meta_data.iter().map(|m| m.size as f64).sum::<f64>();
+                let total_size = list_packet.meta_data.iter().map(|m| m.size as f64).sum::<f64>();
 
-                for meta in &list.meta_data {
+                for meta in &list_packet.meta_data {
                     let ts = Utc.timestamp_opt(meta.upload_date, 0).unwrap().with_timezone(&Local);
                     table.add_row(vec![
                         Cell::new(&meta.id).fg(Color::Cyan),
@@ -222,7 +202,7 @@ pub fn handle_list(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, pack
                 }
 
                 table.add_row(vec![
-                    Cell::new(format!("{} file(s)", list.meta_data.len())).fg(Color::Yellow).add_attribute(Attribute::Bold),
+                    Cell::new(format!("{} file(s)", list_packet.meta_data.len())).fg(Color::Yellow).add_attribute(Attribute::Bold),
                     Cell::new(""),
                     Cell::new(human_bytes(total_size)).add_attribute(Attribute::Bold),
                     Cell::new(""),
@@ -232,17 +212,14 @@ pub fn handle_list(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, pack
                 println!("{table}");
             },
             GenericResponsePacket::ID => {
-                let response: GenericResponsePacket = match bitcode::decode::<GenericResponsePacket>(&data) {
-                    Ok(response) => response,
-                    Err(err) => {
-                        warn!("[*] [UpServe] Failed to response packet ({})", err);
-                        return false;
-                    }
+                let Ok(response) = bitcode::decode::<GenericResponsePacket>(&data) else {
+                    error!("[*] [UpServe] Failed to decode response packet");
+                    return false;
                 };
 
-                warn!("[*] [UpServe] An error occurred while requesting all known uploads! ({:#?}, {})", response.r#type, response.message);
+                error!("[*] [UpServe] An error occurred while requesting all known uploads! ({:#?}, {})", response.r#type, response.message);
             },
-            _ => warn!("[*] [UpServe] Upload parser cannot handle unknown packet! (ID: {})", id),
+            _ => error!("[*] [UpServe] List parser cannot handle unknown packet! (ID: {})", id)
         }
 
         return false;
