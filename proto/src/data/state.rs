@@ -52,7 +52,7 @@ impl Connection {
         let nonce = Nonce::from_slice(nonce_bytes);
 
         let challenge = Challenge::new(self.packet_sequence);
-        self.packet_sequence += 1;
+        self.packet_sequence = self.packet_sequence.wrapping_add(1);
 
         let packet_payload = Payload {
             msg: &packet_data,
@@ -208,7 +208,7 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
                 if connection.packet_sequence != packet.challenge.packet_sequence {
                     return Err(PollError::Sequence(connection.packet_sequence, packet.challenge.packet_sequence));
                 }
-                connection.packet_sequence += 1;
+                connection.packet_sequence = connection.packet_sequence.wrapping_add(1);
 
                 Ok(decrypted_data)
             }
