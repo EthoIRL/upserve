@@ -129,7 +129,7 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
             aad: &challenge.encode(),
         };
         
-        let encrypted_data = self.cipher.encrypt(&nonce, packet_payload)?;
+        let encrypted_data = self.cipher.encrypt(nonce, packet_payload)?;
         
         HeaderPacket::new(packet_id, *nonce_bytes, encrypted_data, challenge)
             .send(stream)?;
@@ -176,7 +176,7 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
             aad: &packet.challenge.encode(),
         };
 
-        match self.cipher.decrypt(&nonce, packet_payload) {
+        match self.cipher.decrypt(nonce, packet_payload) {
             Err(_) => {
                 Err(PollError::Decryption)
             },

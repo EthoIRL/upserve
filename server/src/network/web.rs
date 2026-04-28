@@ -243,7 +243,7 @@ fn write_raw_data(stream: &mut TcpStream, mime_type: &String, file_name: &String
            mime_type, file_name)?;
 
     for chunk in request_data {
-        write_chunk(stream, &chunk)?;
+        write_chunk(stream, chunk)?;
     }
 
     write_end_sequence(stream)?;

@@ -71,7 +71,7 @@ impl HeaderPacket {
         stream.write_all(&[self.id])?;
         stream.write_all(&self.nonce)?;
         
-        if self.data.len() > 0 {
+        if !self.data.is_empty() {
             stream.write_all(&self.data)?;
         }
         

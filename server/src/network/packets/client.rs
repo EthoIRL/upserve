@@ -12,9 +12,9 @@ pub fn handle_client_packet(stream: &mut TcpStream, peer_address: SocketAddr, id
     info!("[{}:{}] Client requested packet [{}]", peer_address.ip(), peer_address.port(), id);
 
     let response = match id {
-        ListPacket::ID => handle_list(stream, data, &state, server_database, packet_sequence),
-        UploadPacket::ID => handle_upload(stream, data, &state, server_database, packet_sequence),
-        DeletePacket::ID => handle_delete(stream, data, &state, server_database, packet_sequence),
+        ListPacket::ID => handle_list(stream, data, state, server_database, packet_sequence),
+        UploadPacket::ID => handle_upload(stream, data, state, server_database, packet_sequence),
+        DeletePacket::ID => handle_delete(stream, data, state, server_database, packet_sequence),
         _ => Err(GenericError::Unknown(id))
     };
 
@@ -51,7 +51,7 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
 
     if let Some(content_entry) = database.content.get(&upload_id) {
         if content_entry.file_hash != upload_packet.file_hash || upload_packet.chunk == 0 {
-            return Err(UploadError::Duplicate)?;
+            return Err(UploadError::Duplicate.into());
         }
     }
 
@@ -67,13 +67,13 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
 
     let chunk_index = upload_packet.chunk as usize;
     if chunk_index >= chunks.len() {
-        return Err(UploadError::ChunkMismatch(chunks.len(), upload_packet.chunk))?;
+        return Err(UploadError::ChunkMismatch(chunks.len(), upload_packet.chunk).into());
     }
     
     let chunk = &mut chunks[chunk_index];
     let chunk_hash = xxh3_64(&upload_packet.chunk_data);
     if chunk_hash != upload_packet.chunk_hash {
-        return Err(UploadError::CorruptChunk(chunk_hash, upload_packet.chunk_hash))?;
+        return Err(UploadError::CorruptChunk(chunk_hash, upload_packet.chunk_hash).into());
     }
 
     *chunk = upload_packet.chunk_data;
@@ -86,13 +86,13 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
         let content = database.content.get(&upload_id)
             .ok_or(UploadError::Corruption)?;
         
-        let content_hash = content.file_hash.clone();
+        let content_hash = content.file_hash;
 
         if file_hash != content_hash {
             database.content.remove(&upload_id);
             database.data.remove(&upload_id);
 
-            return Err(UploadError::Hash(file_hash, content_hash))?;
+            return Err(UploadError::Hash(file_hash, content_hash).into());
         }
         
         state.send_packet(GenericResponsePacket::ok(), stream, packet_sequence)?;
@@ -107,7 +107,7 @@ pub fn handle_delete(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
     let mut database = server_database.write()?;
 
     if !database.content.contains_key(&delete_packet.id) || !database.data.contains_key(&delete_packet.id) {
-        return Err(DeleteError::Id)?;
+        return Err(DeleteError::Id.into());
     }
 
     database.content.remove(&delete_packet.id);

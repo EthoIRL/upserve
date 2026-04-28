@@ -78,20 +78,20 @@ impl UpserveDatabase {
             return Err(LoadError::BadPath);
         }
         
-        let mut database_file = File::open(&path)
-            .map_err(|err| LoadError::Open(err))?;
+        let mut database_file = File::open(path)
+            .map_err(LoadError::Open)?;
 
         let mut database_data: Vec<u8> = Vec::new();
         let size = database_file
             .read_to_end(&mut database_data)
-            .map_err(|err| LoadError::Read(err))?;
+            .map_err(LoadError::Read)?;
 
         if size == 0 {
             return Err(LoadError::NoData(path.display().to_string()));
         }
 
         let database: UpserveDatabase = bitcode::decode(Box::leak(Box::new(database_data)))
-            .map_err(|err| LoadError::Decode(err))?;
+            .map_err(LoadError::Decode)?;
         
         Ok(database)
     }
@@ -107,14 +107,14 @@ impl UpserveDatabase {
             .expect("Failed to generate temporary database name! This shouldn't happen.");
 
         let mut temp_database_file = File::create(&temp_name)
-            .map_err(|err| SaveError::CreateTruncate(err))?;
+            .map_err(SaveError::CreateTruncate)?;
 
         temp_database_file
             .write_all(&encoded_data)
-            .map_err(|err| SaveError::Write(err))?;
+            .map_err(SaveError::Write)?;
 
         fs::rename(&temp_name, path)
-            .map_err(|err| SaveError::Overwrite(err))?;
+            .map_err(SaveError::Overwrite)?;
 
         Ok(())
     }

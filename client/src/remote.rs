@@ -7,10 +7,10 @@ use std::sync::Arc;
 use chrono::{Local, TimeZone, Utc};
 use comfy_table::{Attribute, Cell, Color, ContentArrangement, Table};
 use comfy_table::modifiers::UTF8_ROUND_CORNERS;
-use comfy_table::presets::{UTF8_FULL, UTF8_FULL_CONDENSED};
+use comfy_table::presets::UTF8_FULL_CONDENSED;
 use human_bytes::human_bytes;
 use indicatif::{ProgressBar, ProgressStyle};
-use infer::{MatcherType, Type};
+use infer::MatcherType;
 use thiserror::Error;
 use tracing::{error, info, warn};
 use xxhash_rust::xxh3::xxh3_64;
@@ -28,10 +28,7 @@ pub enum UploadError {
     File,
 
     #[error("Network error occurred while uploading ({0})")]
-    NetworkError(#[from] io::Error),
-
-    #[error("Could not infer file mimetype")]
-    Mime
+    NetworkError(#[from] io::Error)
 }
 
 pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, file_path: &PathBuf, packet_sequence: &mut u64) -> Result<(), UploadError> {
