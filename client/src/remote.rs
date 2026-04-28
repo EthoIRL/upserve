@@ -1,7 +1,6 @@
 use std::fs::File;
 use std::io;
 use std::io::Read;
-use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::Arc;
 use chrono::{Local, TimeZone, Utc};
@@ -15,7 +14,7 @@ use thiserror::Error;
 use tracing::{error, info, warn};
 use xxhash_rust::xxh3::xxh3_64;
 use proto::data::config::ClientConfig;
-use proto::data::state::State;
+use proto::data::state::{Connection, State};
 use proto::ID_LENGTH;
 use proto::packets::generic::{ContentMetadata, ContentType, DeletePacket, GenericPacket, GenericResponsePacket, ListPacket, ResponseType, UploadPacket};
 
@@ -31,7 +30,7 @@ pub enum UploadError {
     NetworkError(#[from] io::Error)
 }
 
-pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, file_path: &PathBuf, packet_sequence: &mut u64) -> Result<(), UploadError> {
+pub fn handle_upload(connection: &mut Connection, state: &Arc<State<ClientConfig>>, file_path: &PathBuf) -> Result<(), UploadError> {
     if file_path.is_dir() {
         return Err(UploadError::Directory);
     }
@@ -112,7 +111,7 @@ pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, fi
             chunk_data,
         };
 
-        if let Err(err) = state.send_packet(chunk_upload_packet, &mut stream, packet_sequence) {
+        if let Err(err) = connection.send_packet(state, chunk_upload_packet) {
             error!("Failed to send chunk, catastrophic error! ({})", err);
         }
 
@@ -121,7 +120,7 @@ pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, fi
     progress_bar.finish();
 
     info!("[*] [UpServe] Sent all file chunks, waiting for response...");
-    state.generic_connection(stream, |_, id, data| {
+    state.generic_connection(connection, |_, id, data| {
         match id {
             GenericResponsePacket::ID => {
                 let Ok(response) = bitcode::decode::<GenericResponsePacket>(&data) else {
@@ -143,14 +142,14 @@ pub fn handle_upload(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, fi
     Ok(())
 }
 
-pub fn handle_delete(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, id: &String, packet_sequence: &mut u64) -> io::Result<()> {
+pub fn handle_delete(connection: &mut Connection, state: &Arc<State<ClientConfig>>, id: &String) -> io::Result<()> {
     info!("[*] [UpServe] Sending deletion request: {}", id);
 
-    if let Err(err) = state.send_packet(DeletePacket::new(id.clone()), &mut stream, packet_sequence) {
+    if let Err(err) = connection.send_packet(state, DeletePacket::new(id.clone())) {
         error!("[*] [UpServe] Failed to send deletion request, catastrophic error! ({})", err);
     }
 
-    state.generic_connection(stream, |_, id, data| {
+    state.generic_connection(connection, |_, id, data| {
         match id {
             GenericResponsePacket::ID => {
                 let Ok(response) = bitcode::decode::<GenericResponsePacket>(&data) else {
@@ -171,12 +170,12 @@ pub fn handle_delete(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, id
     Ok(())
 }
 
-pub fn handle_list(mut stream: TcpStream, state: &Arc<State<ClientConfig>>, packet_sequence: &mut u64) -> io::Result<()> {
-    if let Err(err) = state.send_raw_packet(&mut stream, ListPacket::ID, vec![], packet_sequence) {
+pub fn handle_list(connection: &mut Connection, state: &Arc<State<ClientConfig>>) -> io::Result<()> {
+    if let Err(err) = connection.send_raw_packet(state, ListPacket::ID, vec![]) {
         error!("[*] [UpServe] Failed to send chunk, catastrophic error! ({})", err);
     }
 
-    state.generic_connection(stream, |_, id, data| {
+    state.generic_connection(connection, |_, id, data| {
         match id {
             ListPacket::ID => {
                 let Ok(list_packet) = bitcode::decode::<ListPacket>(&data) else {

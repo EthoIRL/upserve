@@ -7,7 +7,7 @@ use tracing::{error, info, warn};
 use tracing_subscriber::FmtSubscriber;
 use proto::data::config;
 use proto::data::config::ClientConfig;
-use proto::data::state::State;
+use proto::data::state::{Connection, State};
 use crate::cli::{ApplicationArguments, Commands};
 
 mod cli;
@@ -50,7 +50,6 @@ fn main() {
 
     info!("[*] [UpServe] Attempting to connect to remote server... ({}:{})", client_state.config.master.ip(), client_state.config.master.port());
 
-    let mut packet_sequence: u64 = 0;
     let stream = match TcpStream::connect(client_state.config.master) {
         Ok(stream) => stream,
         Err(err) => {
@@ -73,20 +72,22 @@ fn main() {
         warn!("[*] [UpServe] Failed to set nagle's algorithm to false; larger uploads may fail!");
     }
 
+    let mut connection = Connection::new(stream);
+    
     if let Some(command) = args.command {
         match command {
             Commands::Upload { path } => {
-                if let Err(err) = remote::handle_upload(stream, &client_state, &path, &mut packet_sequence) {
+                if let Err(err) = remote::handle_upload(&mut connection, &client_state, &path) {
                     eprintln!("[*] [UpServe] Failed to upload file ({})", err);
                 }
             },
             Commands::Delete { target } => {
-                if let Err(err) = remote::handle_delete(stream, &client_state, &target, &mut packet_sequence) {
+                if let Err(err) = remote::handle_delete(&mut connection, &client_state, &target) {
                     eprintln!("[*] [UpServe] Failed to delete file ({})", err);
                 }
             },
             Commands::List => {
-                if let Err(err) = remote::handle_list(stream, &client_state, &mut packet_sequence) {
+                if let Err(err) = remote::handle_list(&mut connection, &client_state) {
                     eprintln!("[*] [UpServe] Failed to retrieve list from remote server ({})", err);
                 }
             }

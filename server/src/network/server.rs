@@ -6,7 +6,7 @@ use std::thread;
 use std::time::Duration;
 use tracing::{error, info, warn};
 use proto::data::config::ServerConfig;
-use proto::data::state::{State};
+use proto::data::state::{Connection, State};
 use crate::data::database::UpserveDatabase;
 use crate::network::error::TcpServerError;
 use crate::network::packets::client::handle_client_packet;
@@ -38,9 +38,9 @@ pub fn start_client_listener(server_state: Arc<State<ServerConfig>>, server_data
                 let server_database_clone = server_database.clone();
                 let server_state = server_state.clone();
                 thread::spawn(move || {
-                    let mut packet_sequence: u64 = 0;
-                    server_state.generic_connection(stream, |stream, id, data| {
-                        handle_client_packet(stream, peer_address, id, data, &server_state, &server_database_clone, &mut packet_sequence);
+                    let mut connection = Connection::new(stream);
+                    server_state.generic_connection(&mut connection, |connection, id, data| {
+                        handle_client_packet(connection, peer_address, id, data, &server_state, &server_database_clone);
                         true
                     });
                 });

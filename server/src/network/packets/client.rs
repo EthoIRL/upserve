@@ -1,45 +1,45 @@
-use std::net::{SocketAddr, TcpStream};
+use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
 use tracing::{info, warn};
 use xxhash_rust::xxh3::xxh3_64;
 use proto::data::config::ServerConfig;
-use proto::data::state::State;
+use proto::data::state::{Connection, State};
 use proto::packets::generic::{ContentMetadata, DeletePacket, GenericPacket, GenericResponsePacket, ListPacket, UploadPacket};
 use crate::data::database::{Content, UpserveDatabase};
 use crate::network::packets::error::{DeleteError, GenericError, UploadError};
 
-pub fn handle_client_packet(stream: &mut TcpStream, peer_address: SocketAddr, id: u8, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) {
+pub fn handle_client_packet(connection: &mut Connection, peer_address: SocketAddr, id: u8, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) {
     info!("[{}:{}] Client requested packet [{}]", peer_address.ip(), peer_address.port(), id);
 
     let response = match id {
-        ListPacket::ID => handle_list(stream, data, state, server_database, packet_sequence),
-        UploadPacket::ID => handle_upload(stream, data, state, server_database, packet_sequence),
-        DeletePacket::ID => handle_delete(stream, data, state, server_database, packet_sequence),
+        ListPacket::ID => handle_list(connection, data, state, server_database),
+        UploadPacket::ID => handle_upload(connection, data, state, server_database),
+        DeletePacket::ID => handle_delete(connection, data, state, server_database),
         _ => Err(GenericError::Unknown(id))
     };
 
     if let Err(err) = response {
         warn!("[{}:{}] {}", peer_address.ip(), peer_address.port(), err);
 
-        if let Err(err) = state.send_packet(GenericResponsePacket::error(err.to_string()), stream, packet_sequence) {
+        if let Err(err) = connection.send_packet(state, GenericResponsePacket::error(err.to_string())) {
             warn!("Failed to send generic response packet! ({})", err);
         };
     }
 }
 
-pub fn handle_list(stream: &mut TcpStream, _: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) -> Result<(), GenericError> {
+pub fn handle_list(connection: &mut Connection,  _: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) -> Result<(), GenericError> {
     let meta_data: Vec<ContentMetadata> = server_database.read()?
         .content
         .values()
         .map(|data| data.meta_data.clone())
         .collect();
 
-    state.send_packet(ListPacket::new(meta_data), stream, packet_sequence)?;
+    connection.send_packet(state, ListPacket::new(meta_data))?;
 
     Ok(())
 }
 
-pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) -> Result<(), GenericError> {
+pub fn handle_upload(connection: &mut Connection, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) -> Result<(), GenericError> {
     let upload_packet: UploadPacket = bitcode::decode(&data)?;
     let mut database = server_database.write()?;
 
@@ -95,13 +95,13 @@ pub fn handle_upload(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
             return Err(UploadError::Hash(file_hash, content_hash).into());
         }
         
-        state.send_packet(GenericResponsePacket::ok(), stream, packet_sequence)?;
+        connection.send_packet(state, GenericResponsePacket::ok())?;
     }
 
     Ok(())
 }
 
-pub fn handle_delete(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>, packet_sequence: &mut u64) -> Result<(), GenericError> {
+pub fn handle_delete(connection: &mut Connection, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) -> Result<(), GenericError> {
     let delete_packet: DeletePacket = bitcode::decode(&data)?;
 
     let mut database = server_database.write()?;
@@ -113,7 +113,7 @@ pub fn handle_delete(stream: &mut TcpStream, data: Vec<u8>, state: &Arc<State<Se
     database.content.remove(&delete_packet.id);
     database.data.remove(&delete_packet.id);
 
-    state.send_packet(GenericResponsePacket::ok(), stream, packet_sequence)?;
+    connection.send_packet(state, GenericResponsePacket::ok())?;
 
     Ok(())
 }
