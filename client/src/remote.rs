@@ -113,6 +113,8 @@ pub fn handle_upload(connection: &mut Connection, state: &Arc<State<ClientConfig
 
         if let Err(err) = connection.send_packet(state, chunk_upload_packet) {
             error!("Failed to send chunk, catastrophic error! ({})", err);
+            progress_bar.abandon();
+            break;
         }
 
         progress_bar.set_position(chunk_index as u64 * 65536u64);
