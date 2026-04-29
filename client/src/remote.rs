@@ -79,7 +79,7 @@ pub fn handle_upload(connection: &mut Connection, state: &Arc<State<ClientConfig
     let total_chunks = data_chunks.len();
 
     let file_id = proto::generate_id(ID_LENGTH);
-    info!("[*] [UpServe] ID Generated: {}", &file_id);
+    info!("ID Generated: {}", &file_id);
 
     let progress_bar = ProgressBar::new(file_size as u64);
     progress_bar
@@ -121,21 +121,21 @@ pub fn handle_upload(connection: &mut Connection, state: &Arc<State<ClientConfig
     }
     progress_bar.finish();
 
-    info!("[*] [UpServe] Sent all file chunks, waiting for response...");
+    info!("Sent all file chunks, waiting for response...");
     state.generic_connection(connection, |_, id, data| {
         match id {
             GenericResponsePacket::ID => {
                 let Ok(response) = bitcode::decode::<GenericResponsePacket>(&data) else {
-                    error!("[*] [UpServe] Failed to decode response packet");
+                    error!("Failed to decode response packet");
                     return false;
                 };
 
                 match response.r#type {
-                    ResponseType::OK => info!("[*] [UpServe] File successfully uploaded!"),
-                    ResponseType::ERROR => error!("[*] [UpServe] Failed to upload file ({})", response.message)
+                    ResponseType::OK => info!("File successfully uploaded!"),
+                    ResponseType::ERROR => error!("Failed to upload file ({})", response.message)
                 }
             }
-            _ => error!("[*] [UpServe] Upload parser cannot handle unknown packet! (ID: {})", id)
+            _ => error!("Upload parser cannot handle unknown packet! (ID: {})", id)
         }
 
         return false;
@@ -145,26 +145,26 @@ pub fn handle_upload(connection: &mut Connection, state: &Arc<State<ClientConfig
 }
 
 pub fn handle_delete(connection: &mut Connection, state: &Arc<State<ClientConfig>>, id: &String) -> io::Result<()> {
-    info!("[*] [UpServe] Sending deletion request: {}", id);
+    info!("Sending deletion request: {}", id);
 
     if let Err(err) = connection.send_packet(state, DeletePacket::new(id.clone())) {
-        error!("[*] [UpServe] Failed to send deletion request, catastrophic error! ({})", err);
+        error!("Failed to send deletion request, catastrophic error! ({})", err);
     }
 
     state.generic_connection(connection, |_, id, data| {
         match id {
             GenericResponsePacket::ID => {
                 let Ok(response) = bitcode::decode::<GenericResponsePacket>(&data) else {
-                    error!("[*] [UpServe] Failed to decode response packet");
+                    error!("Failed to decode response packet");
                     return false;
                 };
 
                 match response.r#type {
-                    ResponseType::OK => info!("[*] [UpServe] File successfully deleted!"),
-                    ResponseType::ERROR => warn!("[*] [UpServe] Failed to delete file ({})", response.message)
+                    ResponseType::OK => info!("File successfully deleted!"),
+                    ResponseType::ERROR => warn!("Failed to delete file ({})", response.message)
                 }
             }
-            _ => error!("[*] [UpServe] Delete parser cannot handle unknown packet! (ID: {})", id)
+            _ => error!("Delete parser cannot handle unknown packet! (ID: {})", id)
         }
         false
     });
@@ -174,19 +174,19 @@ pub fn handle_delete(connection: &mut Connection, state: &Arc<State<ClientConfig
 
 pub fn handle_list(connection: &mut Connection, state: &Arc<State<ClientConfig>>) -> io::Result<()> {
     if let Err(err) = connection.send_raw_packet(state, ListPacket::ID, vec![]) {
-        error!("[*] [UpServe] Failed to send chunk, catastrophic error! ({})", err);
+        error!("Failed to send chunk, catastrophic error! ({})", err);
     }
 
     state.generic_connection(connection, |_, id, data| {
         match id {
             ListPacket::ID => {
                 let Ok(list_packet) = bitcode::decode::<ListPacket>(&data) else {
-                    error!("[*] [UpServe] Failed to decode response packet");
+                    error!("Failed to decode response packet");
                     return false;
                 };
 
                 if list_packet.meta_data.is_empty() {
-                    info!("[*] [UpServe] Couldn't find any uploads!");
+                    info!("Couldn't find any uploads!");
                     return false;
                 }
 
@@ -228,13 +228,13 @@ pub fn handle_list(connection: &mut Connection, state: &Arc<State<ClientConfig>>
             },
             GenericResponsePacket::ID => {
                 let Ok(response) = bitcode::decode::<GenericResponsePacket>(&data) else {
-                    error!("[*] [UpServe] Failed to decode response packet");
+                    error!("Failed to decode response packet");
                     return false;
                 };
 
-                error!("[*] [UpServe] An error occurred while requesting all known uploads! ({:#?}, {})", response.r#type, response.message);
+                error!("An error occurred while requesting all known uploads! ({:#?}, {})", response.r#type, response.message);
             },
-            _ => error!("[*] [UpServe] List parser cannot handle unknown packet! (ID: {})", id)
+            _ => error!("List parser cannot handle unknown packet! (ID: {})", id)
         }
 
         return false;

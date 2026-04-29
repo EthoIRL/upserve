@@ -22,14 +22,14 @@ fn main() {
     let home = match env::home_dir() {
         Some(home) => home,
         None => {
-            error!("[*] [UpServe] Couldn't find home directory, see https://doc.rust-lang.org/std/env/fn.home_dir.html");
+            error!("Couldn't find home directory, see https://doc.rust-lang.org/std/env/fn.home_dir.html");
             return;
         }
     };
 
     if !home.join(".upserve").exists() {
         if fs::create_dir(home.join(".upserve")).is_err() {
-            error!("[*] [UpServe] Failed to create .upserve directory in your home folder...");
+            error!("Failed to create .upserve directory in your home folder...");
             return;
         }
     }
@@ -37,7 +37,7 @@ fn main() {
     let config: ClientConfig = match config::load_config(home.join(".upserve").join("config.toml")) {
         Ok(config) => config,
         Err(err) => {
-            error!("[*] [UpServe] Failed to load config from disk!");
+            error!("Failed to load config from disk!");
             error!("{}", err);
             return;
         }
@@ -48,7 +48,7 @@ fn main() {
 
     proto::setup_exit_handler(client_state.clone());
 
-    info!("[*] [UpServe] Attempting to connect to remote server... ({}:{})", client_state.config.master.ip(), client_state.config.master.port());
+    info!("Attempting to connect to remote server... ({}:{})", client_state.config.master.ip(), client_state.config.master.port());
 
     let stream = match TcpStream::connect(client_state.config.master) {
         Ok(stream) => stream,
@@ -58,18 +58,18 @@ fn main() {
         }
     };
 
-    info!("[*] [UpServe] Connected to remote server ({}:{})", client_state.config.master.ip(), client_state.config.master.port());
+    info!("Connected to remote server ({}:{})", client_state.config.master.ip(), client_state.config.master.port());
 
     if stream.set_read_timeout(Some(Duration::from_secs(15))).is_err() {
-        error!("[*] [UpServe] Failed to set stream read timeout");
+        error!("Failed to set stream read timeout");
     }
 
     if stream.set_write_timeout(Some(Duration::from_secs(15))).is_err() {
-        error!("[*] [UpServe] Failed to set stream write timeout");
+        error!("Failed to set stream write timeout");
     }
 
     if stream.set_nodelay(true).is_err() {
-        warn!("[*] [UpServe] Failed to set nagle's algorithm to false; larger uploads may fail!");
+        warn!("Failed to set nagle's algorithm to false; larger uploads may fail!");
     }
 
     let mut connection = Connection::new(stream);
@@ -78,17 +78,17 @@ fn main() {
         match command {
             Commands::Upload { path } => {
                 if let Err(err) = remote::handle_upload(&mut connection, &client_state, &path) {
-                    eprintln!("[*] [UpServe] Failed to upload file ({})", err);
+                    error!("Failed to upload file ({})", err);
                 }
             },
             Commands::Delete { target } => {
                 if let Err(err) = remote::handle_delete(&mut connection, &client_state, &target) {
-                    eprintln!("[*] [UpServe] Failed to delete file ({})", err);
+                    error!("Failed to delete file ({})", err);
                 }
             },
             Commands::List => {
                 if let Err(err) = remote::handle_list(&mut connection, &client_state) {
-                    eprintln!("[*] [UpServe] Failed to retrieve list from remote server ({})", err);
+                    error!("Failed to retrieve list from remote server ({})", err);
                 }
             }
         }
