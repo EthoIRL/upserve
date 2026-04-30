@@ -1,6 +1,5 @@
-use std::fs::File;
-use std::io;
-use std::io::Read;
+use std::{fs, io};
+use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use chrono::{Local, TimeZone, Utc};
@@ -9,7 +8,7 @@ use comfy_table::modifiers::UTF8_ROUND_CORNERS;
 use comfy_table::presets::UTF8_FULL_CONDENSED;
 use human_bytes::human_bytes;
 use indicatif::{ProgressBar, ProgressStyle};
-use infer::MatcherType;
+use infer::{MatcherType, Type};
 use thiserror::Error;
 use tracing::{error, info, warn};
 use xxhash_rust::xxh3::xxh3_64;
@@ -20,48 +19,154 @@ use proto::packets::generic::{ContentMetadata, ContentType, DeletePacket, Generi
 
 #[derive(Error, Debug)]
 pub enum UploadError {
-    #[error("Path is a directory, not a file")]
-    Directory,
+    #[error("Failed to read and parse directory ({0})")]
+    Directory(PathBuf),
+    
+    #[error("Failed to read file from disk ({0}, {1})")]
+    Read(PathBuf, io::Error),
 
-    #[error("Filesystem error occurred")]
-    File,
-
-    #[error("Network error occurred while uploading ({0})")]
-    NetworkError(#[from] io::Error)
+    #[error("File has no name? ({0})")]
+    Name(PathBuf)
 }
 
-pub fn handle_upload(connection: &mut Connection, state: &Arc<State<ClientConfig>>, file_path: &PathBuf) -> Result<(), UploadError> {
-    if file_path.is_dir() {
-        return Err(UploadError::Directory);
+struct FileInfo {
+    name: String,
+    extension: String,
+    size: usize,
+    hash: u64,
+    mime: Option<Type>,
+    r#type: ContentType,
+    chunks: Vec<Vec<u8>>,
+    id: String
+}
+
+pub fn handle_upload(connection: &mut Connection, state: &Arc<State<ClientConfig>>, file_paths: &Vec<PathBuf>) -> Result<(), UploadError> {
+    let mut table = Table::new();
+    table
+        .load_preset(UTF8_FULL_CONDENSED)
+        .apply_modifier(UTF8_ROUND_CORNERS)
+        .set_content_arrangement(ContentArrangement::Dynamic)
+        .set_header(vec![
+            Cell::new("ID").fg(Color::Cyan).add_attribute(Attribute::Bold),
+            Cell::new("Name").add_attribute(Attribute::Bold),
+            Cell::new("Size").add_attribute(Attribute::Bold),
+            Cell::new("Type").add_attribute(Attribute::Bold)
+        ]);
+
+    let mut file_info: Vec<FileInfo> = Vec::new();
+    
+    for file_path  in file_paths {
+        if file_path.is_dir() {
+            let Ok(directory) = file_path.read_dir() else {
+                return Err(UploadError::Directory(file_path.clone()))
+            };
+            
+            for file_entry in directory {
+                if let Ok(entry) = file_entry {
+                    file_info.push(parse_file_request(&entry.path(), &mut table)?);
+                }
+            }
+            continue;
+        }
+
+        file_info.push(parse_file_request(file_path, &mut table)?)
     }
 
+    println!("\n{table}\n");
+
+    for file in file_info {
+        let progress_bar = ProgressBar::new(file.size as u64);
+        progress_bar
+            .set_style(
+                ProgressStyle::with_template("[{elapsed_precise}] [{wide_bar:.cyan/blue}] {decimal_bytes}/{decimal_total_bytes} ({decimal_bytes_per_sec}, {eta})")
+                    .unwrap_or(ProgressStyle::default_bar())
+                    .progress_chars("#>-")
+            );
+        
+        let mut upload_failed = false;
+        let total_chunks = file.chunks.len() as u32;
+        
+        for (chunk_index, chunk_data) in file.chunks.into_iter().enumerate() {
+            let chunk_hash = xxh3_64(&chunk_data);
+
+            let chunk_upload_packet = UploadPacket {
+                meta_data: ContentMetadata {
+                    id: file.id.clone(),
+                    name: file.name.clone(),
+                    ext: file.extension.clone(),
+                    size: file.size as u32,
+                    length: None,
+                    r#type: file.r#type.clone(),
+                    mime_type: file.mime.map(|mime| mime.to_string())
+                        .unwrap_or("application/octet-stream".to_string()),
+                    upload_date: Utc::now().timestamp(),
+                } ,
+                file_hash: file.hash,
+                chunk: chunk_index as u32,
+                total_chunks,
+                chunk_hash,
+                chunk_data,
+            };
+
+            if let Err(err) = connection.send_packet(&state, chunk_upload_packet) {
+                error!("Failed to send chunk, catastrophic error! ({})", err);
+                progress_bar.abandon();
+                break;
+            }
+
+            state.generic_connection(connection, |_, id, data| {
+                match id {
+                    GenericResponsePacket::ID => {
+                        let Ok(response) = bitcode::decode::<GenericResponsePacket>(&data) else {
+                            error!("Failed to decode response packet");
+                            return false;
+                        };
+
+                        if response.r#type == ResponseType::ERROR {
+                            error!("Failed to upload file ({})", response.message);
+                            upload_failed = true;
+                        }
+                    }
+                    _ => error!("Upload parser cannot handle unknown packet! (ID: {})", id)
+                }
+                
+                return false;
+            });
+            
+            if upload_failed {
+                progress_bar.abandon();
+                break;
+            }
+            
+            progress_bar.set_position(chunk_index as u64 * 65536u64);
+        }
+        
+        if !upload_failed {
+            progress_bar.finish();
+        }
+    }
+    Ok(())
+}
+
+fn parse_file_request(file_path: &PathBuf, table: &mut Table) -> Result<FileInfo, UploadError> {
     let Some(file_name) = file_path.file_prefix() else {
-        return Err(UploadError::File);
+        return Err(UploadError::Name(file_path.clone()));
     };
 
-    let file_name = file_name.to_string_lossy().to_string();
+    let name = file_name.to_string_lossy().to_string();
 
-    let file_extension = match file_path.extension() {
-        None => String::new(),
-        Some(extension) => extension.to_string_lossy().to_string()
-    };
+    let extension = file_path.extension()
+        .and_then(OsStr::to_str)
+        .map(|ext| ext.to_string())
+        .unwrap_or(String::new());
 
-    let mut file = File::open(file_path)
-        .map_err(|err| UploadError::NetworkError(err))?;
+    let data = fs::read(file_path)
+        .map_err(|err| UploadError::Read(file_path.clone(), err))?;
+    let size = data.len();
+    let hash = xxh3_64(&data);
+    let mime = infer::get(&data);
 
-    let mut data = Vec::new();
-    file.read_to_end(&mut data)
-        .map_err(|err| UploadError::NetworkError(err))?;
-
-    let file_size = data.len();
-
-    let file_hash = xxh3_64(&data);
-
-    let file_mime = infer::get(&data);
-
-    // TODO: We can easily support generic text/markdown files being viewed
-
-    let file_type = match file_mime {
+    let r#type = match mime {
         None => ContentType::Other,
         Some(r#type) => match r#type.matcher_type() {
             MatcherType::Audio => ContentType::Audio,
@@ -72,81 +177,31 @@ pub fn handle_upload(connection: &mut Connection, state: &Arc<State<ClientConfig
         }
     };
 
-    let data_chunks: Vec<Vec<u8>> = data.chunks(65536)
+    let chunks: Vec<Vec<u8>> = data
+        .chunks(65536)
         .map(|chunk| chunk.to_vec())
         .collect();
 
-    let total_chunks = data_chunks.len();
+    let id = proto::generate_id(ID_LENGTH);
 
-    let file_id = proto::generate_id(ID_LENGTH);
-    info!("ID Generated: {}", &file_id);
+    table.add_row(vec![
+        Cell::new(&id).fg(Color::Cyan),
+        Cell::new(format!("{}.{}", name, extension)),
+        Cell::new(human_bytes(size as f64)).fg(Color::Green),
+        Cell::new(mime.map(|mime| mime.to_string())
+            .unwrap_or("application/octet-stream".to_string()))
+    ]);
 
-    let progress_bar = ProgressBar::new(file_size as u64);
-    progress_bar
-        .set_style(
-            ProgressStyle::with_template("{spinner:.green} [{elapsed_precise}] [{wide_bar:.cyan/blue}] {decimal_bytes}/{decimal_total_bytes} ({decimal_bytes_per_sec}, {eta})")
-                .unwrap_or(ProgressStyle::default_bar())
-                .progress_chars("#>-")
-        );
-
-    for (chunk_index, chunk_data) in data_chunks.into_iter().enumerate() {
-        let chunk_hash = xxh3_64(&chunk_data);
-
-        let chunk_upload_packet = UploadPacket {
-            meta_data: ContentMetadata {
-                id: file_id.clone(),
-                name: file_name.clone(),
-                ext: file_extension.clone(),
-                size: file_size as u32,
-                length: None,
-                r#type: file_type.clone(),
-                mime_type: file_mime.map(|mime| mime.to_string())
-                    .unwrap_or("application/octet-stream".to_string()),
-                upload_date: Utc::now().timestamp(),
-            } ,
-            file_hash,
-            chunk: chunk_index as u32,
-            total_chunks: total_chunks as u32,
-            chunk_hash,
-            chunk_data,
-        };
-
-        if let Err(err) = connection.send_packet(state, chunk_upload_packet) {
-            error!("Failed to send chunk, catastrophic error! ({})", err);
-            progress_bar.abandon();
-            break;
-        }
-
-        let mut upload_failed = false;
-        state.generic_connection(connection, |_, id, data| {
-            match id {
-                GenericResponsePacket::ID => {
-                    let Ok(response) = bitcode::decode::<GenericResponsePacket>(&data) else {
-                        error!("Failed to decode response packet");
-                        return false;
-                    };
-                    
-                    if response.r#type == ResponseType::ERROR {
-                        error!("Failed to upload file ({})", response.message);
-                        upload_failed = true;
-                    }
-                }
-                _ => error!("Upload parser cannot handle unknown packet! (ID: {})", id)
-            }
-            
-            return false;
-        });
-    
-        if upload_failed {
-            progress_bar.abandon();
-            break;
-        }
-        
-        progress_bar.set_position(chunk_index as u64 * 65536u64);
-    }
-    progress_bar.finish();
-
-    Ok(())
+    Ok(FileInfo {
+        name,
+        extension,
+        size,
+        hash,
+        mime,
+        r#type,
+        chunks,
+        id,
+    })
 }
 
 pub fn handle_delete(connection: &mut Connection, state: &Arc<State<ClientConfig>>, id: &String) -> io::Result<()> {

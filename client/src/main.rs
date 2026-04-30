@@ -92,10 +92,8 @@ fn main() {
     if let Some(command) = args.command {
         match command {
             Commands::Upload { paths } => {
-                for path in paths {
-                    if let Err(err) = remote::handle_upload(&mut connection, &client_state, &path) {
-                        error!("Failed to upload file ({})", err);
-                    }
+                if let Err(err) = remote::handle_upload(&mut connection, &client_state, &paths) {
+                    error!("Failed to upload file ({})", err);
                 }
             },
             Commands::Delete { target } => {
