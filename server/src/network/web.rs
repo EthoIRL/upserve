@@ -1,4 +1,4 @@
-use std::io::{BufRead, BufReader, Error, ErrorKind, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::{Arc, RwLock};
 use std::sync::atomic::Ordering;
@@ -9,7 +9,7 @@ use tracing::{error, info, warn};
 use proto::ALLOWED_CHARACTERS;
 use proto::data::config::ServerConfig;
 use proto::data::state::State;
-use crate::data::database::UpserveDatabase;
+use crate::data::database::{FileError, UpserveDatabase};
 use crate::network::error::TcpServerError;
 
 pub fn start_web_listener(server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>) -> Result<(), TcpServerError> {
@@ -71,10 +71,13 @@ pub enum MediaQueryError {
     NotFound,
 
     #[error("Failed to handle stream operation ({0})")]
-    Network(#[from] Error),
+    Network(#[from] io::Error),
 
     #[error("Unknown error occurred during user get query")]
     Unknown,
+
+    #[error("Failed acquire internal media data ({0})")]
+    File(#[from] FileError)
 }
 
 #[derive(Error, Debug)]
@@ -164,7 +167,7 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
 
     let database = server_database.read().map_err(|_| MediaQueryError::Database)?;
     let content = database.content.get(request.media_id).ok_or(MediaQueryError::NotFound)?;
-    let data = database.data.get(request.media_id).ok_or(MediaQueryError::NotFound)?;
+    let data = database.get_media(request.media_id)?;
 
     let file_name = format!("{}.{}", content.meta_data.name, content.meta_data.ext);
 
@@ -188,13 +191,13 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
             format!(r#"<audio controls src="/{}&raw"></audio>"#, request.media_id)
         ),
         _ => {
-            write_raw_data(&mut stream, &content.meta_data.mime_type, &file_name, data)?;
+            write_raw_data(&mut stream, &content.meta_data.mime_type, &file_name, &data)?;
             return Ok(());
         },
     };
 
     if request.raw {
-        write_raw_data(&mut stream, &content.meta_data.mime_type, &file_name, data)?;
+        write_raw_data(&mut stream, &content.meta_data.mime_type, &file_name, &data)?;
         return Ok(());
     }
 
@@ -233,7 +236,7 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
     Ok(())
 }
 
-fn write_raw_data(stream: &mut TcpStream, mime_type: &String, file_name: &String, request_data: &Vec<Vec<u8>>) -> io::Result<()> {
+fn write_raw_data(stream: &mut TcpStream, mime_type: &String, file_name: &String, request_data: &Vec<u8>) -> io::Result<()> {
     write!(stream,
            "HTTP/1.1 200 OK\r\n\
            Content-Type: {}\r\n\
@@ -242,7 +245,7 @@ fn write_raw_data(stream: &mut TcpStream, mime_type: &String, file_name: &String
            Connection: close\r\n\r\n",
            mime_type, file_name)?;
 
-    for chunk in request_data {
+    for chunk in request_data.chunks(65536) {
         write_chunk(stream, chunk)?;
     }
 

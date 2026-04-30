@@ -1,6 +1,7 @@
 use std::sync::PoisonError;
 use thiserror::Error;
 use proto::data::state::SendError;
+use crate::data::database::FileError;
 
 #[derive(Error, Debug)]
 pub enum GenericError {
@@ -35,10 +36,19 @@ pub enum UploadError {
     Duplicate,
     
     #[error("Corrupted or invalid max chunks needed! (Server: {0}+1 Client: {1})")]
-    ChunkMismatch(usize, u32),
+    ChunkMismatch(u32, u32),
 
     #[error("Chunk remote chunk hash does not match computed (S:{0} != C:{1})")]
     CorruptChunk(u64, u64),
+
+    #[error("Chunk failed to save to disk")]
+    ChunkFailure(FileError),
+
+    #[error("Couldn't delete media from disk")]
+    DeletionFailure(FileError),
+
+    #[error("Couldn't fetch media from disk")]
+    FetchFailure(FileError),
 
     #[error("Corruption occurred in an unknown location")]
     Corruption,
@@ -50,5 +60,8 @@ pub enum UploadError {
 #[derive(Error, Debug)]
 pub enum DeleteError {
     #[error("Couldn't any media associated with the id")]
-    Id
+    Id,
+
+    #[error("Couldn't delete media from disk")]
+    DeletionFailure(FileError)
 }

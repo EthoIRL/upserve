@@ -1,5 +1,4 @@
 use std::env;
-use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -31,10 +30,7 @@ fn main() {
         }
     };
 
-    let database_path = config.database_location.clone().unwrap_or(current_directory.join("content.db"));
-    let database = UpserveDatabase::load_or_new(&database_path);
-
-    let database = match database {
+    let database = match UpserveDatabase::load(config.clone()) {
         Ok(database) => Arc::new(RwLock::new(database)),
         Err(err) => {
             info!("Failed to create or load database! ({})", err);
@@ -42,13 +38,13 @@ fn main() {
         }
     };
 
-    let database_checkpoints = CheckpointOptions::new(Duration::from_mins(1), database_path);
+    let database_checkpoints = CheckpointOptions::new(Duration::from_mins(1));
     database::background_checkpoints(database.clone(), database_checkpoints);
 
     let secret = config.shared_secret.clone();
     let server_state = Arc::new(State::new(config, secret));
 
-    setup_shutdown_handler(server_state.clone(), database.clone(), current_directory.join("content.db"));
+    setup_shutdown_handler(server_state.clone(), database.clone());
 
     if let Err(err) = web::start_web_listener(server_state.clone(), database.clone()) {
         error!("Failed to start frontend web server! ({})", err);
@@ -61,7 +57,7 @@ fn main() {
     }
 }
 
-pub fn setup_shutdown_handler(server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>, database_directory: PathBuf) {
+pub fn setup_shutdown_handler(server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>) {
     ctrlc::set_handler(move || {
         info!("Shutting down gracefully...");
         server_state.running.store(false, Ordering::SeqCst);
@@ -72,7 +68,7 @@ pub fn setup_shutdown_handler(server_state: Arc<State<ServerConfig>>, server_dat
 
         info!("{} files saved to disk!", database.content.len());
 
-        if let Err(err) = database.save(&database_directory) {
+        if let Err(err) = database.save_to_disk() {
             error!("Failed to save database to disk! (catastrophic error!) ({})", err);
             return;
         };

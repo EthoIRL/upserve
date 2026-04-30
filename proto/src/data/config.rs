@@ -1,6 +1,7 @@
 use std::fs;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
+use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -24,7 +25,7 @@ impl Default for ClientConfig {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ServerConfig {
     // Any string; can be treated like a password.
     // Ensures AES-256-GCM secure communications
@@ -36,7 +37,7 @@ pub struct ServerConfig {
     pub open_graph_url: String,
 
     // Location to database e.g. /data/upserve/content.db
-    pub database_location: Option<PathBuf>,
+    pub database_location: PathBuf,
 
     pub debug: bool,
 }
@@ -48,7 +49,9 @@ impl Default for ServerConfig {
             master: SocketAddr::new(IpAddr::V4(Ipv4Addr::BROADCAST), 6242),
             web: SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 80),
             open_graph_url: String::from("http://0.0.0.0:80"),
-            database_location: None,
+            database_location: PathBuf::from_str("./database")
+                .expect("Failed to create config database location"),
+            max_file_mb: Some(500),
             debug: true
         }
     }

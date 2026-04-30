@@ -1,21 +1,24 @@
 use bitcode::{Decode, Encode};
 use proto::packets::generic::ContentMetadata;
 use std::collections::HashMap;
-use std::fs::File;
+use std::fs::OpenOptions;
 use std::{fs, io, thread};
-use std::io::{Read, Write};
+use std::io::{Seek, SeekFrom, Write};
 use std::path::PathBuf;
-use std::str::FromStr;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use chrono::Utc;
 use thiserror::Error;
-use tracing::warn;
+use tracing::{error, warn};
+use xxhash_rust::xxh3::xxh3_64;
+use proto::data::config::ServerConfig;
 
 #[derive(Default, Encode, Decode)]
 pub struct UpserveDatabase {
     pub content: HashMap<String, Content>,
-    pub data: HashMap<String, Vec<Vec<u8>>>,
+    
+    #[bitcode(skip)]
+    pub config: ServerConfig
 }
 
 #[derive(Encode, Decode)]
@@ -23,114 +26,145 @@ pub struct Content {
     pub meta_data: ContentMetadata,
 
     pub file_hash: u64,
-    pub total_chunks: u32,
+    pub total_chunks: u32
 }
 
 #[derive(Error, Debug)]
 pub enum LoadError {
-    /// Failed to configure database path
-    #[error("Path is not correct or is badly set!")]
-    BadPath,
+    #[error("Database I/O operation failed ({0})")]
+    IO(#[from] io::Error),
+
+    #[error("Database structure is invalid")]
+    Invalid,
     
-    /// Failed to load or open database file
-    #[error("Database failed to load or open the the file on disk! ({0})")]
-    Open(io::Error),
+    #[error("Missing or no data present within the database")]
+    Empty,
 
-    /// Failed to read database file 
-    #[error("Failed to read file. Skipping ({0})")]
-    Read(io::Error),
-
-    /// Database file contains no data
-    #[error("Missing or no data present within file. Skipping ({0})")]
-    NoData(String),
-
-    /// Failed to decode database file
-    #[error("Failed to decode database file. Skipping ({0})")]
-    Decode(bitcode::Error),
+    #[error("Failed to decode metadata file ({0})")]
+    Decode(#[from] bitcode::Error),
 }
 
 #[derive(Error, Debug)]
 pub enum SaveError {
-    /// Failed to create or truncate preexisting file 
-    #[error("Failed to create/truncate database file ({0})")]
-    CreateTruncate(io::Error),
+    #[error("Database I/O operation failed ({0})")]
+    IO(#[from] io::Error)
+}
 
-    /// Failed to write to database file
-    #[error("Failed to write to database file ({0})")]
-    Write(io::Error),
+#[derive(Error, Debug)]
+pub enum FileError {
+    #[error("Database path does not exist or is incorrect")]
+    Path,
 
-    /// Failed to rename temporary database to actual database file
-    #[error("Failed to overwrite database file ({0})")]
-    Overwrite(io::Error),
+    #[error("ID associated with media is missing from disk")]
+    Missing,
 
-    /// Failed to obtain database name as string
-    #[error("Failed to obtain database name")]
-    BadName,
+    #[error("Failed to read/write file to disk ({0})")]
+    ReadWrite(#[from] io::Error)
 }
 
 impl UpserveDatabase {
-    pub fn load_or_new(path: &PathBuf) -> Result<Self, LoadError> {
-        if !path.exists() {
-            return Ok(Self::default());
+    pub fn new(config: ServerConfig) -> Self {
+        Self {
+            config,
+            ..Default::default()
+        }
+    }
+    
+    pub fn load(config: ServerConfig) -> Result<Self, LoadError> {
+        if !config.database_location.exists() {
+            fs::create_dir_all(&config.database_location)?;
+            return Ok(Self::new(config));
         }
         
-        if !path.is_file() {
-            return Err(LoadError::BadPath);
+        let metadata_path = config.database_location
+            .join("metadata.db");
+
+        if !metadata_path.exists() {
+            return Ok(Self::new(config));
+        }
+
+        if !metadata_path.is_file() {
+            return Err(LoadError::Invalid);
         }
         
-        let mut database_file = File::open(path)
-            .map_err(LoadError::Open)?;
+        let database_data = fs::read(&metadata_path)?;
 
-        let mut database_data: Vec<u8> = Vec::new();
-        let size = database_file
-            .read_to_end(&mut database_data)
-            .map_err(LoadError::Read)?;
-
-        if size == 0 {
-            return Err(LoadError::NoData(path.display().to_string()));
+        if database_data.is_empty() {
+            return Err(LoadError::Empty);
         }
 
-        let database: UpserveDatabase = bitcode::decode(Box::leak(Box::new(database_data)))
-            .map_err(LoadError::Decode)?;
+        let mut database: UpserveDatabase = bitcode::decode(&database_data)?;
+        database.config = config;
         
         Ok(database)
     }
     
-    pub fn save(&self, path: &PathBuf) -> Result<(), SaveError> {
+    pub fn save_to_disk(&self) -> Result<(), SaveError> {
         let encoded_data = bitcode::encode(self);
 
-        let Some(path_name) = path.to_str() else {
-            return Err(SaveError::BadName);
-        };
+        let temp = &self.config.database_location
+            .join(format!("metadata.db-{}", Utc::now().timestamp()));
 
-        let temp_name = PathBuf::from_str(&format!("{}-{}", path_name, Utc::now().timestamp()))
-            .expect("Failed to generate temporary database name! This shouldn't happen.");
+        fs::write(temp, &encoded_data)?;
+        fs::rename(temp, self.config.database_location.join("metadata.db"))?;
 
-        let mut temp_database_file = File::create(&temp_name)
-            .map_err(SaveError::CreateTruncate)?;
-
-        temp_database_file
-            .write_all(&encoded_data)
-            .map_err(SaveError::Write)?;
-
-        fs::rename(&temp_name, path)
-            .map_err(SaveError::Overwrite)?;
-
+        Ok(())
+    }
+    
+    fn get_media_path(&self, id: &str) -> Result<PathBuf, FileError> {
+        if !self.config.database_location.exists() {
+            return Err(FileError::Path)
+        }
+        
+        let name = xxh3_64(id.as_bytes())
+            .to_string();
+        
+        Ok(self.config.database_location.join(name))
+    }
+    
+    pub fn get_media(&self, id: &str) -> Result<Vec<u8>, FileError> {
+        let file_path = self.get_media_path(id)?;
+        
+        if !file_path.exists() {
+            return Err(FileError::Missing);
+        }
+        
+        Ok(fs::read(&file_path)?)
+    }
+    
+    pub fn save_media_chunk(&self, id: &str, offset: u64, data: Vec<u8>) -> Result<(), FileError> {
+        let file_path = self.get_media_path(id)?;
+        
+        let mut file = OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(file_path)?;
+            
+        file.seek(SeekFrom::Start(offset))?;
+        file.write_all(&data)?;
+            
+        Ok(())
+    }
+    
+    pub fn delete_media(&self, id: &str) -> Result<(), FileError> {
+        let file_path = self.get_media_path(id)?; 
+        
+        if file_path.exists() {
+            fs::remove_file(file_path)?;        
+        }
+    
         Ok(())
     }
 }
 
 pub struct CheckpointOptions {
-    pub delay: Duration,
-
-    path: PathBuf
+    pub delay: Duration
 }
 
 impl CheckpointOptions {
-    pub fn new(delay: Duration, path: PathBuf) -> Self {
+    pub fn new(delay: Duration) -> Self {
         Self {
             delay,
-            path,
         }
     }
 }
@@ -145,8 +179,9 @@ pub fn background_checkpoints(database: Arc<RwLock<UpserveDatabase>>, options: C
                 continue;
             };
 
-            if let Err(err) = database.save(&options.path) {
-                warn!("Failed to save database during checkpoint! ({})", err);
+            if let Err(err) = database.save_to_disk() {
+                error!("Failed to save database during checkpoint save!");
+                error!("{:#?}", err);
             }
         }
     });

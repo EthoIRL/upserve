@@ -55,33 +55,33 @@ pub fn handle_upload(connection: &mut Connection, data: Vec<u8>, state: &Arc<Sta
         }
     }
 
-    database.content.entry(upload_id.clone()).or_insert_with(|| Content {
+    let content = database.content.entry(upload_id.clone()).or_insert_with(|| Content {
         meta_data: upload_packet.meta_data.clone(),
         file_hash: upload_packet.file_hash,
         total_chunks: upload_packet.total_chunks,
     });
 
-    let chunks = database.data.entry(upload_id.clone()).or_insert_with(|| {
-        vec![Vec::with_capacity(upload_packet.chunk_data.len()); upload_packet.total_chunks as usize]
-    });
-
-    let chunk_index = upload_packet.chunk as usize;
-    if chunk_index >= chunks.len() {
-        return Err(UploadError::ChunkMismatch(chunks.len(), upload_packet.chunk).into());
+    if upload_packet.chunk >= content.total_chunks {
+        return Err(UploadError::ChunkMismatch(content.total_chunks, upload_packet.chunk).into());
     }
     
-    let chunk = &mut chunks[chunk_index];
     let chunk_hash = xxh3_64(&upload_packet.chunk_data);
     if chunk_hash != upload_packet.chunk_hash {
         return Err(UploadError::CorruptChunk(chunk_hash, upload_packet.chunk_hash).into());
     }
 
-    *chunk = upload_packet.chunk_data;
+    let offset = upload_packet.chunk.wrapping_mul(upload_packet.chunk_data.len() as u32) as u64;
+    
+    database.save_media_chunk(&upload_id, offset, upload_packet.chunk_data)
+        .map_err(UploadError::ChunkFailure)?;
 
     if upload_packet.total_chunks == (upload_packet.chunk + 1) {
         info!("Computing end of file chunk validation response");
         
-        let file_hash = xxh3_64(&chunks.concat());
+        let data = database.get_media(&upload_id)
+            .map_err(UploadError::FetchFailure)?;
+        
+        let file_hash = xxh3_64(&data);
         
         let content = database.content.get(&upload_id)
             .ok_or(UploadError::Corruption)?;
@@ -90,7 +90,8 @@ pub fn handle_upload(connection: &mut Connection, data: Vec<u8>, state: &Arc<Sta
 
         if file_hash != content_hash {
             database.content.remove(&upload_id);
-            database.data.remove(&upload_id);
+            database.delete_media(&upload_id)
+                .map_err(UploadError::DeletionFailure)?;
 
             return Err(UploadError::Hash(file_hash, content_hash).into());
         }
@@ -106,12 +107,13 @@ pub fn handle_delete(connection: &mut Connection, data: Vec<u8>, state: &Arc<Sta
 
     let mut database = server_database.write()?;
 
-    if !database.content.contains_key(&delete_packet.id) || !database.data.contains_key(&delete_packet.id) {
+    if !database.content.contains_key(&delete_packet.id) {
         return Err(DeleteError::Id.into());
     }
 
     database.content.remove(&delete_packet.id);
-    database.data.remove(&delete_packet.id);
+    database.delete_media(&delete_packet.id)
+        .map_err(DeleteError::DeletionFailure)?;
 
     connection.send_packet(state, GenericResponsePacket::ok())?;
 
