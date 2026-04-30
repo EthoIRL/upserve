@@ -130,7 +130,11 @@ impl<'a> MediaRequest<'a> {
             None => (path, false)
         };
 
-        let media_id = path.strip_prefix('/').unwrap_or(path);
+        // While unbounded in matches the incoming length check should prevent abuse
+        let media_id = path.trim_matches('/');
+        if media_id.contains('/') {
+            return Err(ParseError::BadId);
+        }
 
         if media_id.is_empty() {
             return Err(ParseError::BadId);
