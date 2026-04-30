@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+use crate::ALLOWED_CHARACTERS;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ClientConfig {
@@ -11,6 +12,8 @@ pub struct ClientConfig {
 
     // Any string; can be treated like a password.
     pub shared_secret: String,
+    
+    pub ids: (usize, String),
 
     pub debug: bool,
 }
@@ -20,6 +23,7 @@ impl Default for ClientConfig {
         ClientConfig {
             master: SocketAddr::new(IpAddr::V4(Ipv4Addr::BROADCAST), 6242),
             shared_secret: String::from("upserve-default-password-change!"),
+            ids: (4, String::from("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-+~")),
             debug: false
         }
     }
@@ -81,7 +85,16 @@ pub enum ValidationError {
     NoSecret,
 
     #[error("Secret is too short; Secret length >= 8")]
-    ShortSecret
+    ShortSecret,
+
+    #[error("Id is too short; Id length >= 3")]
+    ShortId,
+
+    #[error("Id has no characters; Id characters >= 8")]
+    NoIdChars,
+
+    #[error("Id has invalid characters")]
+    InvalidId,
 }
 
 pub trait Validation {
@@ -96,6 +109,18 @@ impl Validation for ClientConfig {
 
         if self.shared_secret.len() < 8 {
             return Err(ValidationError::ShortSecret);
+        }
+        
+        if self.ids.0 < 3 {
+            return Err(ValidationError::ShortId);
+        }
+        
+        if self.ids.1.len() < 8 {
+            return Err(ValidationError::NoIdChars);
+        }
+        
+        if self.ids.1.chars().any(|char| !ALLOWED_CHARACTERS.contains(char)) {
+            return Err(ValidationError::InvalidId);
         }
 
         Ok(())

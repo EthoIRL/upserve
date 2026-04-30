@@ -9,18 +9,17 @@ use crate::data::state::State;
 pub mod packets;
 pub mod data;
 
-pub const ID_LENGTH: usize = 6;
 pub const ALLOWED_CHARACTERS: &str = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-_~+,*;:@";
 
-pub fn generate_id(length: usize) -> String {
+pub fn generate_id(characters: &str, length: usize) -> String {
     let mut rand: StdRng = rand::make_rng();
 
     let mut random_id = String::with_capacity(length);
 
     for index in 0..length {
-        let char_index = rand.random_range(0..ALLOWED_CHARACTERS.len());
+        let char_index = rand.random_range(0..characters.len());
 
-        random_id.insert(index, ALLOWED_CHARACTERS.chars().nth(char_index)
+        random_id.insert(index, characters.chars().nth(char_index)
             .expect("Failed to extract char from allowed character set during id generation."));
     }
 

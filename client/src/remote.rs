@@ -14,7 +14,6 @@ use tracing::{error, info, warn};
 use xxhash_rust::xxh3::xxh3_64;
 use proto::data::config::ClientConfig;
 use proto::data::state::{Connection, State};
-use proto::ID_LENGTH;
 use proto::packets::generic::{ContentMetadata, ContentType, DeletePacket, GenericPacket, GenericResponsePacket, ListPacket, ResponseType, UploadPacket};
 
 #[derive(Error, Debug)]
@@ -63,13 +62,13 @@ pub fn handle_upload(connection: &mut Connection, state: &Arc<State<ClientConfig
             
             for file_entry in directory {
                 if let Ok(entry) = file_entry {
-                    file_info.push(parse_file_request(&entry.path(), &mut table)?);
+                    file_info.push(parse_file_request(&entry.path(), &mut table, state)?);
                 }
             }
             continue;
         }
 
-        file_info.push(parse_file_request(file_path, &mut table)?)
+        file_info.push(parse_file_request(file_path, &mut table, state)?)
     }
 
     println!("\n{table}\n");
@@ -148,7 +147,7 @@ pub fn handle_upload(connection: &mut Connection, state: &Arc<State<ClientConfig
     Ok(())
 }
 
-fn parse_file_request(file_path: &PathBuf, table: &mut Table) -> Result<FileInfo, UploadError> {
+fn parse_file_request(file_path: &PathBuf, table: &mut Table, state: &Arc<State<ClientConfig>>) -> Result<FileInfo, UploadError> {
     let Some(file_name) = file_path.file_prefix() else {
         return Err(UploadError::Name(file_path.clone()));
     };
@@ -182,7 +181,7 @@ fn parse_file_request(file_path: &PathBuf, table: &mut Table) -> Result<FileInfo
         .map(|chunk| chunk.to_vec())
         .collect();
 
-    let id = proto::generate_id(ID_LENGTH);
+    let id = proto::generate_id(&state.config.ids.1, state.config.ids.0);
 
     table.add_row(vec![
         Cell::new(&id).fg(Color::Cyan),
