@@ -1,9 +1,10 @@
 use std::io::ErrorKind;
 use std::net::TcpListener;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::Duration;
+use parking_lot::RwLock;
 use tracing::{error, info, warn};
 use proto::data::config::ServerConfig;
 use proto::data::state::{Connection, State};

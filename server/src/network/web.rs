@@ -1,9 +1,10 @@
 use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::{io, thread};
 use std::time::Duration;
+use parking_lot::RwLock;
 use thiserror::Error;
 use tracing::{error, info, warn};
 use proto::ALLOWED_CHARACTERS;

@@ -1,5 +1,6 @@
 use std::net::SocketAddr;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
+use parking_lot::RwLock;
 use tracing::{info, warn};
 use xxhash_rust::xxh3::xxh3_64;
 use proto::data::config::ServerConfig;
@@ -28,7 +29,7 @@ pub fn handle_client_packet(connection: &mut Connection, peer_address: SocketAdd
 }
 
 pub fn handle_list(connection: &mut Connection,  _: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) -> Result<(), GenericError> {
-    let meta_data: Vec<ContentMetadata> = server_database.read()?
+    let meta_data: Vec<ContentMetadata> = server_database.read()
         .content
         .values()
         .map(|data| data.meta_data.clone())
@@ -41,7 +42,7 @@ pub fn handle_list(connection: &mut Connection,  _: Vec<u8>, state: &Arc<State<S
 
 pub fn handle_upload(connection: &mut Connection, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) -> Result<(), GenericError> {
     let upload_packet: UploadPacket = bitcode::decode(&data)?;
-    let mut database = server_database.write()?;
+    let mut database = server_database.write();
 
     let upload_id = upload_packet.meta_data.id.clone();
 
@@ -114,7 +115,7 @@ pub fn handle_upload(connection: &mut Connection, data: Vec<u8>, state: &Arc<Sta
 pub fn handle_delete(connection: &mut Connection, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) -> Result<(), GenericError> {
     let delete_packet: DeletePacket = bitcode::decode(&data)?;
 
-    let mut database = server_database.write()?;
+    let mut database = server_database.write();
 
     if !database.content.contains_key(&delete_packet.id) {
         return Err(DeleteError::Id.into());

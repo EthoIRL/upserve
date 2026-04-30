@@ -998,6 +998,7 @@ dependencies = [
  "bitcode",
  "chrono",
  "ctrlc",
+ "parking_lot",
  "proto",
  "thiserror",
  "tracing",

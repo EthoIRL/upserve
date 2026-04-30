@@ -1,7 +1,8 @@
 use std::env;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
+use parking_lot::RwLock;
 use tracing::{error, info};
 use tracing_subscriber::FmtSubscriber;
 use proto::data::config;
@@ -61,10 +62,7 @@ pub fn setup_shutdown_handler(server_state: Arc<State<ServerConfig>>, server_dat
     ctrlc::set_handler(move || {
         info!("Shutting down gracefully...");
         server_state.running.store(false, Ordering::SeqCst);
-        let Ok(database) = server_database.write() else {
-            error!("Failed to acquire write access to the database! (catastrophic error!)");
-            return;
-        };
+        let database = server_database.write();
 
         info!("{} files saved to disk!", database.content.len());
 

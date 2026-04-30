@@ -12,3 +12,4 @@ chrono = { version = "0.4.43", default-features = false, features = ["std", "now
 bitcode = "0.6.9"
 xxhash-rust = { version = "0.8.15", features = ["xxh3"] }
 ctrlc = "3.5.1"
+parking_lot = "0.12.5"

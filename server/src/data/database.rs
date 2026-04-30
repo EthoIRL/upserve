@@ -5,11 +5,12 @@ use std::fs::OpenOptions;
 use std::{fs, io, thread};
 use std::io::{Seek, SeekFrom, Write};
 use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use std::time::Duration;
 use chrono::Utc;
+use parking_lot::RwLock;
 use thiserror::Error;
-use tracing::{error, warn};
+use tracing::error;
 use xxhash_rust::xxh3::xxh3_64;
 use proto::data::config::ServerConfig;
 
@@ -174,12 +175,7 @@ pub fn background_checkpoints(database: Arc<RwLock<UpserveDatabase>>, options: C
         loop {
             thread::sleep(options.delay);
 
-            let Ok(database) = database.read() else {
-                warn!("Failed to acquire read access to database during checkpoint!");
-                continue;
-            };
-
-            if let Err(err) = database.save_to_disk() {
+            if let Err(err) = database.read().save_to_disk() {
                 error!("Failed to save database during checkpoint save!");
                 error!("{:#?}", err);
             }
