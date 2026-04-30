@@ -38,6 +38,8 @@ pub struct ServerConfig {
 
     // Location to database e.g. /data/upserve/content.db
     pub database_location: PathBuf,
+    
+    pub max_file_mb: Option<u64>,
 
     pub debug: bool,
 }

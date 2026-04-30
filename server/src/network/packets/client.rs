@@ -61,6 +61,15 @@ pub fn handle_upload(connection: &mut Connection, data: Vec<u8>, state: &Arc<Sta
         total_chunks: upload_packet.total_chunks,
     });
 
+    if let Some(max_size_mb) = state.config.max_file_mb {
+        let max_size: u64 = max_size_mb.saturating_mul(1_000_000);
+        let file_size = (upload_packet.chunk_data.len() as u64).saturating_mul(content.total_chunks as u64);
+        
+        if file_size > max_size {
+            return Err(UploadError::TooBig(max_size).into())
+        }
+    }
+    
     if upload_packet.chunk >= content.total_chunks {
         return Err(UploadError::ChunkMismatch(content.total_chunks, upload_packet.chunk).into());
     }

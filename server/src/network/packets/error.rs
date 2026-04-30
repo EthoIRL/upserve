@@ -34,6 +34,9 @@ impl<T> From<PoisonError<T>> for GenericError {
 pub enum UploadError {
     #[error("Media with the associated id already exists")]
     Duplicate,
+
+    #[error("File is too big (Max: {0}mb)")]
+    TooBig(u64),
     
     #[error("Corrupted or invalid max chunks needed! (Server: {0}+1 Client: {1})")]
     ChunkMismatch(u32, u32),
