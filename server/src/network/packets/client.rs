@@ -66,7 +66,7 @@ pub fn handle_upload(connection: &mut Connection, data: Vec<u8>, state: &Arc<Sta
         let file_size = (upload_packet.chunk_data.len() as u64).saturating_mul(content.total_chunks as u64);
         
         if file_size > max_size {
-            return Err(UploadError::TooBig(max_size).into())
+            return Err(UploadError::TooBig(max_size_mb).into())
         }
     }
     
@@ -104,9 +104,9 @@ pub fn handle_upload(connection: &mut Connection, data: Vec<u8>, state: &Arc<Sta
 
             return Err(UploadError::Hash(file_hash, content_hash).into());
         }
-        
-        connection.send_packet(state, GenericResponsePacket::ok())?;
     }
+    
+    connection.send_packet(state, GenericResponsePacket::ok())?;
 
     Ok(())
 }

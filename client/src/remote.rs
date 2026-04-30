@@ -117,29 +117,34 @@ pub fn handle_upload(connection: &mut Connection, state: &Arc<State<ClientConfig
             break;
         }
 
+        let mut upload_failed = false;
+        state.generic_connection(connection, |_, id, data| {
+            match id {
+                GenericResponsePacket::ID => {
+                    let Ok(response) = bitcode::decode::<GenericResponsePacket>(&data) else {
+                        error!("Failed to decode response packet");
+                        return false;
+                    };
+                    
+                    if response.r#type == ResponseType::ERROR {
+                        error!("Failed to upload file ({})", response.message);
+                        upload_failed = true;
+                    }
+                }
+                _ => error!("Upload parser cannot handle unknown packet! (ID: {})", id)
+            }
+            
+            return false;
+        });
+    
+        if upload_failed {
+            progress_bar.abandon();
+            break;
+        }
+        
         progress_bar.set_position(chunk_index as u64 * 65536u64);
     }
     progress_bar.finish();
-
-    info!("Sent all file chunks, waiting for response...");
-    state.generic_connection(connection, |_, id, data| {
-        match id {
-            GenericResponsePacket::ID => {
-                let Ok(response) = bitcode::decode::<GenericResponsePacket>(&data) else {
-                    error!("Failed to decode response packet");
-                    return false;
-                };
-
-                match response.r#type {
-                    ResponseType::OK => info!("File successfully uploaded!"),
-                    ResponseType::ERROR => error!("Failed to upload file ({})", response.message)
-                }
-            }
-            _ => error!("Upload parser cannot handle unknown packet! (ID: {})", id)
-        }
-
-        return false;
-    });
 
     Ok(())
 }
