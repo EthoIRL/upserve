@@ -137,7 +137,7 @@ pub fn handle_upload(connection: &mut Connection, state: &Arc<State<ClientConfig
                 break;
             }
             
-            progress_bar.set_position(chunk_index as u64 * 65536u64);
+            progress_bar.set_position(chunk_index as u64 * proto::CHUNK_SIZE as u64);
         }
         
         if !upload_failed {
@@ -177,7 +177,7 @@ fn parse_file_request(file_path: &PathBuf, table: &mut Table, state: &Arc<State<
     };
 
     let chunks: Vec<Vec<u8>> = data
-        .chunks(65536)
+        .chunks(proto::CHUNK_SIZE)
         .map(|chunk| chunk.to_vec())
         .collect();
 

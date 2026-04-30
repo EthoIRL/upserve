@@ -9,6 +9,7 @@ use crate::data::state::State;
 pub mod packets;
 pub mod data;
 
+pub const CHUNK_SIZE: usize = 2_usize.pow(16);
 pub const ALLOWED_CHARACTERS: &str = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-_~+,*;:@";
 
 pub fn generate_id(characters: &str, length: usize) -> String {
