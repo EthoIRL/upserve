@@ -180,7 +180,7 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
             "video.other",
             format!(r#"<meta property="og:video" content="{}/{}&raw">"#, server_state.config.open_graph_url, request.media_id),
             format!(r#"<meta property="og:video:type" content="{}">"#, m),
-            format!(r#"<video controls src="/{}&raw"></video>"#, request.media_id)
+            format!(r#"<video controls src="/{}&raw" style="width:100%;height:100%"></video>"#, request.media_id)
         ),
         m if m.starts_with("image/") => (
             "website",
@@ -207,7 +207,7 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
 
     let html = format!(
         r#"<!doctype html>
-            <html>
+            <html style="width:100%;height:100%;">
             <head>
               <meta charset="utf-8">
               <meta property="og:type" content="{og_type}">
@@ -216,7 +216,7 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
               {og_mime}
               <title>{name}</title>
             </head>
-            <body>
+            <body style="width:100%;height:100%;margin:0;">
               {html_tag}
             </body>
             </html>

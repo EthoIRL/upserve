@@ -25,8 +25,8 @@ fn main() {
   ####    ####  ####   #### ####    #    ####              #     ##           #     
           ##                                               #+  ##            ##     
                                                             # ## .##         #      
-     Version: 0.1.0                                         # #  .##+#+     #       
-     Author: Etho                                           ##-##      ##- ##       
+     Internet payload delivery service                      # #  .##+#+     #       
+     Version: 0.1.0                                         ##-##      ##- ##       
                                                              #.           ##        
 "#);
     tracing::subscriber::set_global_default(FmtSubscriber::new())
@@ -84,7 +84,7 @@ fn main() {
     }
 
     if stream.set_nodelay(true).is_err() {
-        warn!("Failed to set nagle's algorithm to false; larger uploads may fail!");
+        warn!("Failed to set Nagle's algorithm to false; larger uploads may fail!");
     }
 
     let mut connection = Connection::new(stream);
