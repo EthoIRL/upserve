@@ -32,6 +32,12 @@ pub fn start_client_listener(server_state: Arc<State<ServerConfig>>, server_data
                         continue;
                     }
                 };
+                
+                if let Err(err) = stream.set_nodelay(true) {
+                    error!("Failed to disable Nagle's algorithm on new inbound connection");
+                    error!("{}", err);
+                    continue;
+                };
 
                 info!("[{}:{}] New incoming client connection!", peer_address.ip(), peer_address.port());
 
