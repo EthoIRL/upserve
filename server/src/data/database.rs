@@ -22,7 +22,7 @@ pub struct UpserveDatabase {
     pub config: ServerConfig
 }
 
-#[derive(Encode, Decode)]
+#[derive(Encode, Decode, Clone)]
 pub struct Content {
     pub meta_data: ContentMetadata,
 

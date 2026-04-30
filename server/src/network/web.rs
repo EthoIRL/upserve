@@ -65,9 +65,6 @@ pub enum MediaQueryError {
     #[error("Parser: [{0}]")]
     Parsing(#[from] ParseError),
 
-    #[error("Failed to write lock and acquire the internal database")]
-    Database,
-
     #[error("Couldn't find requested media")]
     NotFound,
 
@@ -170,9 +167,16 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
         }
     }
 
-    let database = server_database.read().map_err(|_| MediaQueryError::Database)?;
-    let content = database.content.get(request.media_id).ok_or(MediaQueryError::NotFound)?;
-    let data = database.get_media(request.media_id)?;
+    let (content, data) = {
+        let database = server_database.read();
+        
+        let content = database.content.get(request.media_id)
+            .ok_or(MediaQueryError::NotFound)?
+            .clone();
+        let data = database.get_media(request.media_id)?;
+        
+        (content, data)
+    };
 
     let file_name = format!("{}.{}", content.meta_data.name, content.meta_data.ext);
 
