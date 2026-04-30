@@ -14,7 +14,7 @@ pub enum Commands {
     /// [REMOTE] Add a file or directory to UpServe remote server
     Upload {
         /// Path to file ["D:/videos/01-12-44.mp4", "./image.jpg", or "D:/Programming/config.txt"]
-        path: PathBuf,
+        paths: Vec<PathBuf>,
     },
 
     /// [REMOTE] Deletes a file from the remote UpServe server
