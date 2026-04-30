@@ -108,7 +108,7 @@ struct MediaRequest<'a> {
 
 impl<'a> MediaRequest<'a> {
     fn parse(line: &'a str) -> Result<Self, ParseError> {
-        if line.len() > 8192 {
+        if line.len() > 2048 {
             return Err(ParseError::Large(line.len()));
         }
 
