@@ -9,7 +9,7 @@ use crate::data::database::{Content, UpserveDatabase};
 use crate::network::packets::error::{DeleteError, GenericError, UploadError};
 
 pub fn handle_client_packet(connection: &mut Connection, peer_address: SocketAddr, id: u8, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) {
-    info!("[{}:{}] Client requested packet [{}]", peer_address.ip(), peer_address.port(), id);
+    // info!("[{}:{}] Client requested packet [{}]", peer_address.ip(), peer_address.port(), id);
 
     let response = match id {
         ListPacket::ID => handle_list(connection, data, state, server_database),
