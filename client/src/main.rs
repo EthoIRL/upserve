@@ -1,4 +1,4 @@
-use std::{env, fs};
+use std::env;
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::Duration;
@@ -42,14 +42,12 @@ fn main() {
         }
     };
 
-    if !home.join(".upserve").exists() {
-        if fs::create_dir(home.join(".upserve")).is_err() {
-            error!("Failed to create .upserve directory in your home folder...");
-            return;
-        }
+    if !home.join(".config").exists() {
+        error!("Failed to create .upserve directory in your config folder...");
+        return;
     }
 
-    let config: ClientConfig = match config::load_config(home.join(".upserve").join("config.toml")) {
+    let config: ClientConfig = match config::load_config(home.join(".config").join("upserve.toml")) {
         Ok(config) => config,
         Err(err) => {
             error!("Failed to load config from disk!");

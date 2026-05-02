@@ -11,7 +11,7 @@ use clap_derive::{Parser, Subcommand};
     arg_required_else_help = true
 )]
 pub enum Commands {
-    /// [REMOTE] Add a file or directory to UpServe remote server
+    /// [REMOTE] Add a file(s) to UpServe remote server
     Upload {
         /// Path to file ["D:/videos/01-12-44.mp4", "./image.jpg", or "D:/Programming/config.txt"]
         paths: Vec<PathBuf>,
