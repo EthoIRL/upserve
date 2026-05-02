@@ -13,9 +13,7 @@ pub struct ClientConfig {
     // Any string; can be treated like a password.
     pub shared_secret: String,
     
-    pub ids: (usize, String),
-
-    pub debug: bool,
+    pub ids: (usize, String)
 }
 
 impl Default for ClientConfig {
@@ -23,8 +21,7 @@ impl Default for ClientConfig {
         ClientConfig {
             master: SocketAddr::new(IpAddr::V4(Ipv4Addr::BROADCAST), 6242),
             shared_secret: String::from("upserve-default-password-change!"),
-            ids: (4, String::from("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-+~")),
-            debug: false
+            ids: (4, String::from("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-+~"))
         }
     }
 }
@@ -43,9 +40,7 @@ pub struct ServerConfig {
     // Location to database e.g. /data/upserve/content.db
     pub database_location: PathBuf,
     
-    pub max_file_mb: Option<u64>,
-
-    pub debug: bool,
+    pub max_file_mb: Option<u64>
 }
 
 impl Default for ServerConfig {
@@ -57,8 +52,7 @@ impl Default for ServerConfig {
             open_graph_url: String::from("http://0.0.0.0:80"),
             database_location: PathBuf::from_str("./database")
                 .expect("Failed to create config database location"),
-            max_file_mb: Some(500),
-            debug: true
+            max_file_mb: Some(500)
         }
     }
 }
