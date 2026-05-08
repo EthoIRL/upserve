@@ -8,11 +8,11 @@ bitcode = "0.6.9"
 tracing = "0.1.44"
 thiserror = "2.0.18"
 serde = { version = "1.0.228", features = ["derive"] }
-toml = "0.9.11"
+toml = "1.1.2+spec-1.1.0"
 aes = "0.8.4" 
-sha2 = "0.10.9"
+sha2 = "0.11.0"
 aes-gcm = "0.10.3"
-ctrlc = "3.5.1"
-chrono = { version = "0.4.43", default-features = false, features = ["std", "now"] }
+ctrlc = "3.5.2"
+chrono = { version = "0.4.44", default-features = false, features = ["std", "now"] }
 hex = "0.4.3"
-rand = { version = "0.10.0", default-features = false, features = ["std", "std_rng", "sys_rng"] }
+rand = { version = "0.10.1", default-features = false, features = ["std", "std_rng", "sys_rng"] }

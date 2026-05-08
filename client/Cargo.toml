@@ -13,14 +13,14 @@ categories = ["command-line-utilities"]
 [dependencies]
 proto = { path = "../proto" }
 tracing = "0.1.44"
-tracing-subscriber = "0.3.22"
+tracing-subscriber = "0.3.23"
 thiserror = "2.0.18"
-chrono = { version = "0.4.43", default-features = false, features = ["std", "now", "clock" ] }
+chrono = { version = "0.4.44", default-features = false, features = ["std", "now", "clock" ] }
 bitcode = "0.6.9"
 xxhash-rust = { version = "0.8.15", features = ["xxh3", "const_xxh3"] }
 infer = "0.19.0"
-clap_derive = "4.6.0"
-clap = { version = "4.6.0", features = ["color", "suggestions"] }
+clap_derive = "4.6.1"
+clap = { version = "4.6.1", features = ["color", "suggestions"] }
 human_bytes = { version = "0.4.3", default-features = false }
 comfy-table = "7.2.2"
 indicatif = "0.18.4"
