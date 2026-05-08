@@ -2,6 +2,13 @@
 name = "server"
 version = "0.1.0"
 edition = "2024"
+authors = ["EthoIRL"]
+description = "A lightweight CLI-based file hosting server"
+readme = "../README.md"
+repository = "https://github.com/EthoIRL/upserve"
+license = "MIT OR Apache-2.0"
+keywords = ["cli", "file-server", "api", "http"]
+categories = ["command-line-utilities"]
 
 [dependencies]
 proto = { path = "../proto" }

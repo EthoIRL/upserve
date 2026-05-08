@@ -1,3 +1,8 @@
 [workspace]
 members = ["client", "server", "proto"]
-resolver = "3" 
+resolver = "3"
+
+[profile.release]
+strip = true
+lto = "fat"
+codegen-units = 1
