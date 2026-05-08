@@ -55,20 +55,7 @@ pub fn handle_upload(connection: &mut Connection, state: &Arc<State<ClientConfig
     let mut file_info: Vec<FileInfo> = Vec::new();
     
     for file_path  in file_paths {
-        if file_path.is_dir() {
-            let Ok(directory) = file_path.read_dir() else {
-                return Err(UploadError::Directory(file_path.clone()))
-            };
-            
-            for file_entry in directory {
-                if let Ok(entry) = file_entry {
-                    file_info.push(parse_file_request(&entry.path(), &mut table, state)?);
-                }
-            }
-            continue;
-        }
-
-        file_info.push(parse_file_request(file_path, &mut table, state)?)
+        file_info.append(&mut traverse_directory(file_path, &mut table, state)?);
     }
 
     println!("\n{table}\n");
@@ -145,6 +132,35 @@ pub fn handle_upload(connection: &mut Connection, state: &Arc<State<ClientConfig
         }
     }
     Ok(())
+}
+
+fn traverse_directory(path: &PathBuf, table: &mut Table, state: &Arc<State<ClientConfig>>) -> Result<Vec<FileInfo>, UploadError> {
+    let mut file_info = Vec::new();
+
+    if path.is_dir() {
+        let read_dir = path.read_dir()
+            .map_err(|_| UploadError::Directory(path.clone()))?;
+
+        for entry in read_dir {
+            let entry = match entry {
+                Ok(e) => e,
+                Err(_) => continue
+            };
+
+            let entry_path = entry.path();
+
+            if entry_path.is_dir() {
+                file_info.extend(traverse_directory(&entry_path, table, state)?);
+                continue;
+            }
+            
+            file_info.push(parse_file_request(&entry_path, table, state)?);
+        }
+    } else {
+        file_info.push(parse_file_request(&path, table, state)?);
+    }
+
+    Ok(file_info)
 }
 
 fn parse_file_request(file_path: &PathBuf, table: &mut Table, state: &Arc<State<ClientConfig>>) -> Result<FileInfo, UploadError> {
