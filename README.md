@@ -50,24 +50,24 @@ The default configurations can be found and accessed at ``APPDATA or XDG base/.c
 
 Running the client is simple as
 ```
-./upserve-client [upload|delete|list] [optional: --help]
+./client [upload|delete|list] [optional: --help]
 ```
 
 ### Client Commands
 - ``list``: Connects to the remote server and requests all known uploads and returns in a cute graph
-  - ``./upserve-client list``
+  - ``./client list``
 - ``upload``: Uploads a [directory/files/file] to the remote server returning a response once done. 
-  - ``./upserve-client upload ./recordings``
+  - ``./client upload ./recordings``
     - recording-1.mp4
     - rust-2.mpv
     - rust-2-transcript.csv
-  - ``./upserve-client upload ./verify.py``
+  - ``./client upload ./verify.py``
     - verify.py
-  - ``./upserve-client upload ./multipart-1.rs ./multipart-2.rs``
+  - ``./client upload ./multipart-1.rs ./multipart-2.rs``
     - multipart-1.rs
     - multipart-2.rs
 - ``delete``: Deletes an upload from the remote server
-  - ``./upserve-client delete [ID]``
+  - ``./client delete [ID]``
 
 ### Server Commands
 The server has no commands and is fully configured via the toml file
@@ -108,7 +108,7 @@ max_file_mb = 750
 
 ``server`` and ``client`` both use [tracing](https://crates.io/crates/tracing), so logging levels such as ``info``, ``warn``, ``error``, are available.
 ```
-RUST_LOG=error ./upserve-client
+RUST_LOG=error ./client
 ```
 
 # Trust
