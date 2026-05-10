@@ -215,8 +215,8 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
             <html style="width:100%;height:100%;">
             <head>
               <meta charset="utf-8">
+              <meta property="og:url" content="{open_graph_url}/{mid}">
               <meta property="og:type" content="{og_type}">
-              <meta property="og:url" content="127.0.0.1/{mid}">
               {og_tag}
               {og_mime}
               <title>{name}</title>
@@ -228,6 +228,7 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
         "#,
         mid = request.media_id,
         name = content.meta_data.name,
+        open_graph_url = server_state.config.open_graph_url
     );
 
     write!(
