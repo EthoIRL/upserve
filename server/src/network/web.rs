@@ -215,11 +215,14 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
             <html style="width:100%;height:100%;">
             <head>
               <meta charset="utf-8">
+              <meta property="og:title" content="{name} - qp"/>
               <meta property="og:url" content="{open_graph_url}/{mid}">
               <meta property="og:type" content="{og_type}">
               {og_tag}
               {og_mime}
-              <title>{name}</title>
+              <meta name="twitter:card" content="summary_large_image">
+              <meta name="twitter:title" content="{name} - qp">
+              <title>{name} - qp</title>
             </head>
             <body style="width:100%;height:100%;margin:0;">
               {html_tag}
