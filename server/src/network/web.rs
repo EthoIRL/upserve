@@ -168,15 +168,12 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
         }
     }
 
-    let (content, data) = {
+    let content = {
         let database = server_database.read();
         
-        let content = database.content.get(request.media_id)
+        database.content.get(request.media_id)
             .ok_or(MediaQueryError::NotFound)?
-            .clone();
-        let data = database.get_media(request.media_id)?;
-        
-        (content, data)
+            .clone()
     };
 
     let file_name = format!("{}.{}", content.meta_data.name, content.meta_data.ext);
