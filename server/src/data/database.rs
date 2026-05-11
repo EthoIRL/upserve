@@ -112,7 +112,7 @@ impl UpserveDatabase {
         Ok(())
     }
     
-    fn get_media_path(&self, id: &str) -> Result<PathBuf, FileError> {
+    pub fn get_media_path(&self, id: &str) -> Result<PathBuf, FileError> {
         if !self.config.database_location.exists() {
             return Err(FileError::Path)
         }

@@ -3,6 +3,7 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::{io, thread};
+use std::fs::File;
 use std::time::Duration;
 use parking_lot::RwLock;
 use thiserror::Error;
@@ -10,7 +11,7 @@ use tracing::{error, info, warn};
 use proto::ALLOWED_CHARACTERS;
 use proto::data::config::ServerConfig;
 use proto::data::state::State;
-use crate::data::database::{FileError, UpserveDatabase};
+use crate::data::database::{Content, FileError, UpserveDatabase};
 use crate::network::error::TcpServerError;
 
 pub fn start_web_listener(server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>) -> Result<(), TcpServerError> {
@@ -200,13 +201,13 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
             format!(r#"<audio controls src="/{}&raw"></audio>"#, request.media_id)
         ),
         _ => {
-            write_raw_data(&mut stream, &content.meta_data.mime_type, &file_name, &data)?;
+            write_raw_content(&mut stream, server_database, &request, &content, &file_name)?;
             return Ok(());
         },
     };
 
     if request.raw {
-        write_raw_data(&mut stream, &content.meta_data.mime_type, &file_name, &data)?;
+        write_raw_content(&mut stream, server_database, &request, &content, &file_name)?;
         return Ok(());
     }
 
@@ -249,17 +250,39 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
     Ok(())
 }
 
-fn write_raw_data(stream: &mut TcpStream, mime_type: &String, file_name: &String, request_data: &Vec<u8>) -> io::Result<()> {
+fn write_raw_content(stream: &mut TcpStream, server_database: Arc<RwLock<UpserveDatabase>>, request: &MediaRequest, content: &Content, file_name: &str) -> Result<(), MediaQueryError> {
+    let file_path = {
+        server_database
+            .read()
+            .get_media_path(request.media_id)?
+    };
+    
+    if !file_path.exists() {
+        return Err(MediaQueryError::File(FileError::Missing))
+    }
+
     write!(stream,
            "HTTP/1.1 200 OK\r\n\
            Content-Type: {}\r\n\
            Transfer-Encoding: chunked\r\n\
            Content-Disposition: attachment; filename=\"{}\"\r\n\
            Connection: close\r\n\r\n",
-           mime_type, file_name)?;
+           &content.meta_data.mime_type, file_name)?;
+    
+    let file = File::open(file_path)?;
+    let mut reader = BufReader::with_capacity(proto::CHUNK_SIZE, file);
+    
+    loop {
+        let buffer = reader.fill_buf()?;
+        let length = buffer.len();
+        
+        if length == 0 {
+            break;
+        }
 
-    for chunk in request_data.chunks(proto::CHUNK_SIZE) {
-        write_chunk(stream, chunk)?;
+        write_chunk(stream, buffer)?;
+        
+        reader.consume(length);
     }
 
     write_end_sequence(stream)?;
