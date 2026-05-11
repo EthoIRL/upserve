@@ -19,7 +19,7 @@ pub struct ClientConfig {
 impl Default for ClientConfig {
     fn default() -> ClientConfig {
         ClientConfig {
-            master: SocketAddr::new(IpAddr::V4(Ipv4Addr::BROADCAST), 6242),
+            master: SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 6242),
             shared_secret: String::from("upserve-default-password-change!"),
             ids: (4, String::from("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-+~"))
         }
@@ -47,7 +47,7 @@ impl Default for ServerConfig {
     fn default() -> ServerConfig {
         ServerConfig {
             shared_secret: String::from("upserve-default-password-change!"),
-            master: SocketAddr::new(IpAddr::V4(Ipv4Addr::BROADCAST), 6242),
+            master: SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 6242),
             web: SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 80),
             open_graph_url: String::from("http://0.0.0.0:80"),
             database_location: PathBuf::from_str("./database")
