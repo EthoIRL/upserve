@@ -4,15 +4,15 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-bitcode = "0.6.9"
-tracing = "0.1.44"
-thiserror = "2.0.18"
+bitcode = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+chrono = { workspace = true }
+ctrlc = { workspace = true }
 serde = { version = "1.0.228", features = ["derive"] }
 toml = "1.1.2+spec-1.1.0"
 aes = "0.8.4" 
 sha2 = "0.11.0"
 aes-gcm = "0.10.3"
-ctrlc = "3.5.2"
-chrono = { version = "0.4.44", default-features = false, features = ["std", "now"] }
 hex = "0.4.3"
 rand = { version = "0.10.1", default-features = false, features = ["std", "std_rng", "sys_rng"] }

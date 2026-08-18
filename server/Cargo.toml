@@ -11,12 +11,12 @@ keywords = ["cli", "file-server", "api", "http"]
 categories = ["command-line-utilities"]
 
 [dependencies]
-proto = { path = "../proto" }
-tracing = "0.1.44"
-tracing-subscriber = "0.3.23"
-thiserror = "2.0.18"
-chrono = { version = "0.4.44", default-features = false, features = ["std", "now"] }
-bitcode = "0.6.9"
-xxhash-rust = { version = "0.8.15", features = ["xxh3"] }
-ctrlc = "3.5.2"
+proto = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+thiserror = { workspace = true }
+chrono = { workspace = true }
+bitcode = { workspace = true }
+xxhash-rust = { workspace = true }
+ctrlc = { workspace = true }
 parking_lot = "0.12.5"
