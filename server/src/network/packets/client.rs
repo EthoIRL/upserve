@@ -9,7 +9,7 @@ use proto::packets::generic::{ContentMetadata, DeletePacket, PacketInfo, Generic
 use crate::data::database::{Content, UpserveDatabase};
 use crate::network::packets::error::{DeleteError, GenericError, UploadError};
 
-pub trait Packet {
+pub trait PacketHandler {
     fn handle(connection: &mut Connection, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) -> Result<(), GenericError>;
 }
 
@@ -32,7 +32,7 @@ pub fn handle_client_packet(connection: &mut Connection, peer_address: SocketAdd
     }
 }
 
-impl Packet for ListPacket {
+impl PacketHandler for ListPacket {
     fn handle(connection: &mut Connection, _: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) -> Result<(), GenericError> {
         let meta_data: Vec<ContentMetadata> = server_database.read()
             .content
@@ -46,7 +46,7 @@ impl Packet for ListPacket {
     }
 }
 
-impl Packet for UploadPacket {
+impl PacketHandler for UploadPacket {
     fn handle(connection: &mut Connection, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) -> Result<(), GenericError> {
         let upload_packet: UploadPacket = bitcode::decode(&data)?;
         let mut database = server_database.write();
@@ -120,7 +120,7 @@ impl Packet for UploadPacket {
     }
 }
 
-impl Packet for DeletePacket {
+impl PacketHandler for DeletePacket {
     fn handle(connection: &mut Connection, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) -> Result<(), GenericError> {
         let delete_packet: DeletePacket = bitcode::decode(&data)?;
 
