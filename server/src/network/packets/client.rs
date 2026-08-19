@@ -4,8 +4,13 @@ use parking_lot::RwLock;
 use tracing::{info, warn};
 use xxhash_rust::xxh3::xxh3_64;
 use proto::data::config::ServerConfig;
+use proto::data::content::ContentMetadata;
 use proto::data::state::{Connection, State};
-use proto::network::generic::{ContentMetadata, DeletePacket, PacketInfo, GenericResponsePacket, ListPacket, UploadPacket};
+use proto::network::packet::PacketInfo;
+use proto::network::r#impl::delete::DeletePacket;
+use proto::network::r#impl::list::ListPacket;
+use proto::network::r#impl::response::GenericResponsePacket;
+use proto::network::r#impl::upload::UploadPacket;
 use crate::data::database::{Content, UpserveDatabase};
 use crate::network::packets::error::{DeleteError, GenericError, UploadError};
 

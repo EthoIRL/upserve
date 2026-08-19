@@ -1,5 +1,4 @@
 use bitcode::{Decode, Encode};
-use proto::network::generic::ContentMetadata;
 use std::collections::HashMap;
 use std::fs::OpenOptions;
 use std::{fs, io, thread};
@@ -13,6 +12,7 @@ use thiserror::Error;
 use tracing::error;
 use xxhash_rust::xxh3::xxh3_64;
 use proto::data::config::ServerConfig;
+use proto::data::content::ContentMetadata;
 
 #[derive(Default, Encode, Decode)]
 pub struct UpserveDatabase {

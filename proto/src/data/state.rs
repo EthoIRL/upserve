@@ -13,8 +13,7 @@ use rand::Rng;
 use rand::rngs::StdRng;
 use thiserror::Error;
 use tracing::{info, warn};
-use crate::network::generic::PacketInfo;
-use crate::network::packet::{Challenge, HeaderPacket};
+use crate::network::packet::{Challenge, HeaderPacket, PacketInfo};
 
 pub struct State<T: Serialize + for<'a> Deserialize<'a> + Default> {
     pub running: AtomicBool,

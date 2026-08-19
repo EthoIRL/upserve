@@ -32,6 +32,10 @@ impl Display for HeaderPacket {
     }
 }
 
+pub trait PacketInfo {
+    const ID: u8;
+}
+
 impl HeaderPacket {
     pub fn new(id: u8, nonce: [u8; 12], data: Vec<u8>, challenge: Challenge) -> Self {
         Self {
