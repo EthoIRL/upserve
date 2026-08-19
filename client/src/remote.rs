@@ -108,7 +108,7 @@ pub fn handle_upload(connection: &mut Connection, state: &Arc<State<ClientConfig
                             return false;
                         };
 
-                        if response.r#type == ResponseType::ERROR {
+                        if response.r#type == ResponseType::Error {
                             error!("Failed to upload file ({})", response.message);
                             upload_failed = true;
                         }
@@ -235,8 +235,8 @@ pub fn handle_delete(connection: &mut Connection, state: &Arc<State<ClientConfig
                 };
 
                 match response.r#type {
-                    ResponseType::OK => info!("File successfully deleted!"),
-                    ResponseType::ERROR => warn!("Failed to delete file ({})", response.message)
+                    ResponseType::Ok => info!("File successfully deleted!"),
+                    ResponseType::Error => warn!("Failed to delete file ({})", response.message)
                 }
             }
             _ => error!("Delete parser cannot handle unknown packet! (ID: {})", id)

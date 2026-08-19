@@ -97,14 +97,14 @@ impl GenericResponsePacket {
     
     pub fn ok() -> Self {
         Self {
-            r#type: ResponseType::OK,
+            r#type: ResponseType::Ok,
             message: String::default(),
         }
     }
 
     pub fn error(message: String) -> Self {
         Self {
-            r#type: ResponseType::ERROR,
+            r#type: ResponseType::Error,
             message,
         }
     }
@@ -112,6 +112,6 @@ impl GenericResponsePacket {
 
 #[derive(Serialize, Deserialize, Decode, Encode, Clone, Debug, PartialOrd, PartialEq)]
 pub enum ResponseType {
-    OK,
-    ERROR
+    Ok,
+    Error
 }
