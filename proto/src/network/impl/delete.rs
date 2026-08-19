@@ -8,7 +8,7 @@ pub struct DeletePacket {
 }
 
 impl PacketInfo for DeletePacket {
-    const ID: u8 = 0x03;
+    const ID: u8 = 0x02;
 }
 
 impl DeletePacket {
