@@ -25,8 +25,16 @@ impl PacketHandler for ChunkPacket {
         let content = content.clone();
         
         let upload_delta = Utc::now().timestamp_millis() - content.upload_date;
-        // TODO: Let the server pick a timeout
-        if upload_delta >= 60_000 {
+        
+        const BASE_TIMEOUT: i64 = 15_000;
+
+        let content_size = content.size
+            .saturating_div(1_000_000) as i64;
+        
+        let upload_timeout = (BASE_TIMEOUT + content_size * state.config.upload.time_per_mb.as_millis() as i64)
+            .min(state.config.upload.max_timeout.as_millis() as i64);
+        
+        if upload_delta >= upload_timeout {
             return Err(GenericError::Upload(UploadError::Corruption)) // TODO: New error
         }
         

@@ -2,6 +2,7 @@ use std::fs;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::str::FromStr;
+use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use crate::ALLOWED_CHARACTERS;
@@ -40,7 +41,18 @@ pub struct ServerConfig {
     // Location to database e.g. /data/upserve/content.db
     pub database_location: PathBuf,
     
-    pub max_file_mb: Option<u64>
+    pub upload: Upload
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct Upload {
+    pub max_mb: Option<u64>,
+
+    #[serde(with = "humantime_serde")]
+    pub max_timeout: Duration,
+    
+    #[serde(with = "humantime_serde")]
+    pub time_per_mb: Duration
 }
 
 impl Default for ServerConfig {
@@ -52,7 +64,11 @@ impl Default for ServerConfig {
             open_graph_url: String::from("http://0.0.0.0:80"),
             database_location: PathBuf::from_str("./database")
                 .expect("Failed to create config database location"),
-            max_file_mb: Some(500)
+            upload: Upload {
+                max_mb: Some(500),
+                max_timeout: Duration::from_mins(5),
+                time_per_mb: Duration::from_millis(300),
+            }
         }
     }
 }
