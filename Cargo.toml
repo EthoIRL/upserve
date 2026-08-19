@@ -16,3 +16,4 @@ xxhash-rust = { version = "0.8.15", features = ["xxh3", "const_xxh3"] }
 chrono = { version = "0.4.44", default-features = false, features = ["std", "now", "clock"] }
 bitcode = "0.6.9"
 ctrlc = "3.5.2"
+rand = { version = "0.10.1", default-features = false, features = ["std", "std_rng", "sys_rng"] }

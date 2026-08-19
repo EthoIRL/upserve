@@ -100,9 +100,9 @@ fn main() {
                 }
             },
             Commands::List => {
-                if let Err(err) = remote::handle_list(&mut connection, &client_state) {
-                    error!("Failed to retrieve list from remote server ({})", err);
-                }
+                // if let Err(err) = remote::handle_list(&mut connection, &client_state) {
+                //     error!("Failed to retrieve list from remote server ({})", err);
+                // }
             }
         }
     }
