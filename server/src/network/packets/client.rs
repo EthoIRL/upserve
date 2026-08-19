@@ -5,7 +5,7 @@ use tracing::{info, warn};
 use xxhash_rust::xxh3::xxh3_64;
 use proto::data::config::ServerConfig;
 use proto::data::state::{Connection, State};
-use proto::packets::generic::{ContentMetadata, DeletePacket, PacketInfo, GenericResponsePacket, ListPacket, UploadPacket};
+use proto::network::generic::{ContentMetadata, DeletePacket, PacketInfo, GenericResponsePacket, ListPacket, UploadPacket};
 use crate::data::database::{Content, UpserveDatabase};
 use crate::network::packets::error::{DeleteError, GenericError, UploadError};
 

@@ -1,5 +1,5 @@
 use bitcode::{Decode, Encode};
-use proto::packets::generic::ContentMetadata;
+use proto::network::generic::ContentMetadata;
 use std::collections::HashMap;
 use std::fs::OpenOptions;
 use std::{fs, io, thread};

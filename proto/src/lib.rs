@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use tracing::info;
 use crate::data::state::State;
 
-pub mod packets;
+pub mod network;
 pub mod data;
 
 pub const CHUNK_SIZE: usize = 2_usize.pow(16);

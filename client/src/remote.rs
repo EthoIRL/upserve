@@ -14,7 +14,7 @@ use tracing::{error, info, warn};
 use xxhash_rust::xxh3::xxh3_64;
 use proto::data::config::ClientConfig;
 use proto::data::state::{Connection, State};
-use proto::packets::generic::{ContentMetadata, ContentType, DeletePacket, PacketInfo, GenericResponsePacket, ListPacket, ResponseType, UploadPacket};
+use proto::network::generic::{ContentMetadata, ContentType, DeletePacket, PacketInfo, GenericResponsePacket, ListPacket, ResponseType, UploadPacket};
 
 #[derive(Error, Debug)]
 pub enum UploadError {
