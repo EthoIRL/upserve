@@ -22,13 +22,17 @@ impl PacketHandler for UploadRequestPacket {
             return Err(GenericError::Upload(UploadError::Duplicate))
         }
 
-        if let Some(max_size_mb) = state.config.max_file_mb {
+        let computed_size: u64 = (request.chunks.len() as u64).saturating_mul(CHUNK_SIZE);
+        if let Some(max_size_mb) = state.config.upload.max_mb {
             let max_size: u64 = max_size_mb.saturating_mul(1_000_000);
-            let file_size: u64 = (request.chunks.len() as u64).saturating_mul(CHUNK_SIZE);
 
-            if file_size > max_size {
+            if computed_size > max_size {
                 return Err(UploadError::TooBig(max_size_mb).into())
             }
+        }
+        
+        if request.size > computed_size {
+            return Err(UploadError::TooBig(computed_size.max(1_000_000).wrapping_div(1_000_000)).into()) // TOOD: New error
         }
 
         let mut rand: StdRng = rand::make_rng();
