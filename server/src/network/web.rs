@@ -172,7 +172,7 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
     let content = {
         let database = server_database.read();
         
-        database.content.get(request.media_id)
+        database.content.get_by_id(request.media_id)
             .ok_or(MediaQueryError::NotFound)?
             .clone()
     };

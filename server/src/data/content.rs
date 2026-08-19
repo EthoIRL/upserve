@@ -14,7 +14,7 @@ pub struct Content {
     pub upload_date: i64,
     pub size: u64,
     
-    pub timed_key: Option<u32>
+    pub key: u32
 }
 
 #[derive(Serialize, Deserialize, Decode, Encode, Clone, Debug)]

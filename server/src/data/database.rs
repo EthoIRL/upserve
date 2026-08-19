@@ -12,11 +12,11 @@ use thiserror::Error;
 use tracing::error;
 use xxhash_rust::xxh3::xxh3_64;
 use proto::data::config::ServerConfig;
-use crate::data::content::Content;
+use crate::data::map::ContentMap;
 
 #[derive(Default, Encode, Decode)]
 pub struct UpserveDatabase {
-    pub content: HashMap<String, Content>,
+    pub content: ContentMap,
     
     #[bitcode(skip)]
     pub config: ServerConfig

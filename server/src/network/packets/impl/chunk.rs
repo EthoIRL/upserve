@@ -18,12 +18,10 @@ impl PacketHandler for ChunkPacket {
         let chunk: ChunkPacket = bitcode::decode(&data)?;
         let mut database = server_database.write();
 
-        // TODO: Do not use iteration for timed_key lookup
-        let Some((_, content)) = database.content.iter().find(|(_, content)| content.timed_key == Some(chunk.timed_key)) else {
+        let Some(content) = database.content.get_by_key(chunk.key) else {
             return Err(GenericError::Upload(UploadError::Corruption)) // TODO: New error
         };
          
-        // TODO: Get rid of this
         let content = content.clone();
         
         let upload_delta = Utc::now().timestamp_millis() - content.upload_date;
@@ -49,14 +47,14 @@ impl PacketHandler for ChunkPacket {
                 if content.hash != computed_hash {
                     info!("Final validation failure");
 
-                    database.content.remove(&content.id);
+                    database.content.remove_by_id(&content.id);
                     database.delete_media(&content.id)
                         .map_err(UploadError::DeletionFailure)?;
 
                     return Err(UploadError::Hash(computed_hash, content.hash).into());
                 }
 
-                let Some(content) = database.content.get_mut(&content.id) else {
+                let Some(content) = database.content.get_by_id_mut(&content.id) else {
                     return Err(GenericError::Upload(UploadError::Corruption)); // TODO: New error
                 };
 

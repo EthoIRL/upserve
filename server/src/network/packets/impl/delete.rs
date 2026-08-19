@@ -14,11 +14,11 @@ impl PacketHandler for DeletePacket {
 
         let mut database = server_database.write();
 
-        if !database.content.contains_key(&delete_packet.id) {
+        if !database.content.contains_id(&delete_packet.id) {
             return Err(DeleteError::Id.into());
         }
 
-        database.content.remove(&delete_packet.id);
+        database.content.remove_by_id(&delete_packet.id);
         database.delete_media(&delete_packet.id)
             .map_err(DeleteError::DeletionFailure)?;
 

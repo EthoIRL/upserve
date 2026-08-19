@@ -18,7 +18,7 @@ impl PacketHandler for UploadRequestPacket {
         let request: UploadRequestPacket = bitcode::decode(&data)?;
         let mut database = server_database.write();
         
-        if database.content.iter().any(|(_, content) | content.hash == request.hash) {
+        if database.content.values.iter().any(|content | content.hash == request.hash) {
             return Err(GenericError::Upload(UploadError::Duplicate))
         }
 
@@ -35,9 +35,9 @@ impl PacketHandler for UploadRequestPacket {
 
         // TODO: Temporary; implement a good character set!
         let id = proto::generate_id(ALLOWED_CHARACTERS, 6);
-        let timed_key = rand.random();
+        let key = rand.random();
         
-        database.content.insert(id.clone(), Content {
+        database.content.insert(Content {
             hash: request.hash,
             chunks: request.chunks,
             id: id.clone(),
@@ -46,11 +46,11 @@ impl PacketHandler for UploadRequestPacket {
             mime: None,
             upload_date: Utc::now().timestamp_millis(),
             size: request.size,
-            timed_key: Some(timed_key),
+            key,
         });
         
         connection.send_packet(&state, UploadResponsePacket {
-            timed_key,
+            key,
             id,
         })?;
         

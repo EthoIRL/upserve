@@ -108,7 +108,7 @@ pub fn handle_upload(connection: &mut Connection, state: &Arc<State<ClientConfig
 
     for (id, chunk) in chunks.iter().enumerate() {
         let chunk_packet = ChunkPacket {
-            timed_key: upload_response.timed_key,
+            key: upload_response.key,
             id: id as u32,
             data: chunk.clone(),
         };
@@ -138,7 +138,7 @@ pub fn handle_upload(connection: &mut Connection, state: &Arc<State<ClientConfig
     }
 
     let chunk_packet = ChunkPacket {
-        timed_key: upload_response.timed_key,
+        key: upload_response.key,
         id: u32::MAX,
         data: vec![],
     };
