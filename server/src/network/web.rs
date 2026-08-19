@@ -11,7 +11,8 @@ use tracing::{error, info, warn};
 use proto::ALLOWED_CHARACTERS;
 use proto::data::config::ServerConfig;
 use proto::data::state::State;
-use crate::data::database::{Content, FileError, UpserveDatabase};
+use crate::data::content::Content;
+use crate::data::database::{FileError, UpserveDatabase};
 use crate::network::error::TcpServerError;
 
 pub fn start_web_listener(server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>) -> Result<(), TcpServerError> {
@@ -175,10 +176,13 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
             .ok_or(MediaQueryError::NotFound)?
             .clone()
     };
+    
+    let Some(content_mime) = &content.mime else {
+        warn!("Content does not have mime computed!! Is it done uploading yet?");
+        return Err(MediaQueryError::Unknown)
+    };
 
-    let file_name = format!("{}.{}", content.meta_data.name, content.meta_data.ext);
-
-    let (og_type, og_tag, og_mime, html_tag) = match content.meta_data.mime_type.as_str() {
+    let (og_type, og_tag, og_mime, html_tag) = match content_mime.as_str() {
         m if m.starts_with("video/") => (
             "video.other",
             format!(r#"<meta property="og:video" content="{}/{}&raw">"#, server_state.config.open_graph_url, request.media_id),
@@ -198,13 +202,13 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
             format!(r#"<audio controls src="/{}&raw"></audio>"#, request.media_id)
         ),
         _ => {
-            write_raw_content(&mut stream, server_database, &request, &content, &file_name)?;
+            write_raw_content(&mut stream, server_database, &request, &content, &content.name)?;
             return Ok(());
         },
     };
 
     if request.raw {
-        write_raw_content(&mut stream, server_database, &request, &content, &file_name)?;
+        write_raw_content(&mut stream, server_database, &request, &content, &content.name)?;
         return Ok(());
     }
 
@@ -228,7 +232,7 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
             </html>
         "#,
         mid = request.media_id,
-        name = content.meta_data.name,
+        name = content.name,
         open_graph_url = server_state.config.open_graph_url
     );
 
@@ -258,16 +262,21 @@ fn write_raw_content(stream: &mut TcpStream, server_database: Arc<RwLock<Upserve
         return Err(MediaQueryError::File(FileError::Missing))
     }
 
+    let Some(mime_type) = &content.mime else {
+        warn!("Content does not have mime computed!! Is it done uploading yet?");
+        return Err(MediaQueryError::Unknown)
+    };
+
     write!(stream,
            "HTTP/1.1 200 OK\r\n\
            Content-Type: {}\r\n\
            Transfer-Encoding: chunked\r\n\
            Content-Disposition: attachment; filename=\"{}\"\r\n\
            Connection: close\r\n\r\n",
-           &content.meta_data.mime_type, file_name)?;
+           &mime_type, file_name)?;
     
     let file = File::open(file_path)?;
-    let mut reader = BufReader::with_capacity(proto::CHUNK_SIZE, file);
+    let mut reader = BufReader::with_capacity(proto::CHUNK_SIZE as usize, file);
     
     loop {
         let buffer = reader.fill_buf()?;

@@ -19,4 +19,7 @@ chrono = { workspace = true }
 bitcode = { workspace = true }
 xxhash-rust = { workspace = true }
 ctrlc = { workspace = true }
+rand = { workspace = true }
 parking_lot = "0.12.5"
+serde = { version = "1.0.228", features = ["derive"] }
+infer = "0.22.0"

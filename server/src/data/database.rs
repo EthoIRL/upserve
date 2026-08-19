@@ -12,7 +12,7 @@ use thiserror::Error;
 use tracing::error;
 use xxhash_rust::xxh3::xxh3_64;
 use proto::data::config::ServerConfig;
-use proto::data::content::ContentMetadata;
+use crate::data::content::Content;
 
 #[derive(Default, Encode, Decode)]
 pub struct UpserveDatabase {
@@ -20,14 +20,6 @@ pub struct UpserveDatabase {
     
     #[bitcode(skip)]
     pub config: ServerConfig
-}
-
-#[derive(Encode, Decode, Clone)]
-pub struct Content {
-    pub meta_data: ContentMetadata,
-
-    pub file_hash: u64,
-    pub total_chunks: u32
 }
 
 #[derive(Error, Debug)]

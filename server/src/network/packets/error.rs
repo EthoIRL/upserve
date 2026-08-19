@@ -32,7 +32,7 @@ impl<T> From<PoisonError<T>> for GenericError {
 
 #[derive(Error, Debug)]
 pub enum UploadError {
-    #[error("Media with the associated id already exists")]
+    #[error("Media with the associated hash already exists")]
     Duplicate,
 
     #[error("File is too big (Max: {0}mb)")]
@@ -57,7 +57,7 @@ pub enum UploadError {
     Corruption,
     
     #[error("File hash does not match (S:{0} != C:{1})")]
-    Hash(u64, u64)
+    Hash(u128, u128)
 }
 
 #[derive(Error, Debug)]
