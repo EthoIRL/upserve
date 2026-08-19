@@ -13,7 +13,7 @@ use rand::Rng;
 use rand::rngs::StdRng;
 use thiserror::Error;
 use tracing::{info, warn};
-use crate::packets::generic::GenericPacket;
+use crate::packets::generic::PacketInfo;
 use crate::packets::packet::{Challenge, HeaderPacket};
 
 pub struct State<T: Serialize + for<'a> Deserialize<'a> + Default> {
@@ -43,7 +43,7 @@ impl Connection {
         }
     }
     
-    pub fn send_packet<P: GenericPacket + bitcode::Encode, T: Serialize + for<'a> Deserialize<'a> + Default>(&mut self, state: &State<T>, packet: P) -> Result<(), SendError> {
+    pub fn send_packet<P: PacketInfo + bitcode::Encode, T: Serialize + for<'a> Deserialize<'a> + Default>(&mut self, state: &State<T>, packet: P) -> Result<(), SendError> {
         self.send_raw_packet(state, P::ID, bitcode::encode(&packet))
     }
 

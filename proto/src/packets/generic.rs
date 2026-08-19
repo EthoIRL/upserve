@@ -1,7 +1,7 @@
 use bitcode::{Decode, Encode};
 use serde::{Deserialize, Serialize};
 
-pub trait GenericPacket {
+pub trait PacketInfo {
     const ID: u8;
 }
 
@@ -10,7 +10,7 @@ pub struct ListPacket {
     pub meta_data: Vec<ContentMetadata>
 }
 
-impl GenericPacket for ListPacket {
+impl PacketInfo for ListPacket {
     const ID: u8 = 0x01;
 }
 
@@ -35,7 +35,7 @@ pub struct UploadPacket {
     pub chunk_data: Vec<u8>
 }
 
-impl GenericPacket for UploadPacket {
+impl PacketInfo for UploadPacket {
     const ID: u8 = 0x02;
 }
 
@@ -44,7 +44,7 @@ pub struct DeletePacket {
     pub id: String
 }
 
-impl GenericPacket for DeletePacket {
+impl PacketInfo for DeletePacket {
     const ID: u8 = 0x03;
 }
 
@@ -83,7 +83,7 @@ pub struct GenericResponsePacket {
     pub message: String
 }
 
-impl GenericPacket for GenericResponsePacket {
+impl PacketInfo for GenericResponsePacket {
     const ID: u8 = 0x04;
 }
 
