@@ -2,7 +2,6 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use parking_lot::RwLock;
 use tracing::{info, warn};
-use proto::data::config::ServerConfig;
 use proto::data::state::{Connection, State};
 use proto::network::packet::PacketInfo;
 use proto::network::r#impl::chunk::ChunkPacket;
@@ -10,6 +9,7 @@ use proto::network::r#impl::delete::DeletePacket;
 use proto::network::r#impl::message::MessagePacket;
 use proto::network::r#impl::request::UploadRequestPacket;
 use proto::network::r#impl::response::UploadResponsePacket;
+use crate::data::config::ServerConfig;
 use crate::data::database::UpserveDatabase;
 use crate::network::packets::error::GenericError;
 

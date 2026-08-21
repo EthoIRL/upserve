@@ -11,7 +11,7 @@ use parking_lot::RwLock;
 use thiserror::Error;
 use tracing::error;
 use xxhash_rust::xxh3::xxh3_64;
-use proto::data::config::ServerConfig;
+use crate::data::config::ServerConfig;
 use crate::data::map::ContentMap;
 
 #[derive(Default, Encode, Decode)]

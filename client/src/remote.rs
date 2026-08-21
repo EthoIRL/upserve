@@ -12,7 +12,6 @@ use infer::{MatcherType, Type};
 use thiserror::Error;
 use tracing::{error, info, warn};
 use xxhash_rust::xxh3::{xxh3_128, xxh3_64};
-use proto::data::config::ClientConfig;
 use proto::data::state::{Connection, State};
 use proto::network::packet::PacketInfo;
 use proto::network::r#impl::chunk::ChunkPacket;
@@ -20,6 +19,7 @@ use proto::network::r#impl::delete::DeletePacket;
 use proto::network::r#impl::message::{MessagePacket, ResponseType};
 use proto::network::r#impl::request::UploadRequestPacket;
 use proto::network::r#impl::response::UploadResponsePacket;
+use crate::data::config::ClientConfig;
 
 #[derive(Error, Debug)]
 pub enum UploadError {

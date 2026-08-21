@@ -1,9 +1,9 @@
 use std::sync::Arc;
 use parking_lot::RwLock;
-use proto::data::config::ServerConfig;
 use proto::data::state::{Connection, State};
 use proto::network::r#impl::delete::DeletePacket;
 use proto::network::r#impl::message::MessagePacket;
+use crate::data::config::ServerConfig;
 use crate::data::database::UpserveDatabase;
 use crate::network::packets::client::PacketHandler;
 use crate::network::packets::error::{DeleteError, GenericError};

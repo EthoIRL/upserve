@@ -10,7 +10,6 @@ thiserror = { workspace = true }
 chrono = { workspace = true }
 rand = { workspace = true }
 serde = { workspace = true }
-humantime-serde = "1.1.1"
 toml = "1.1.2+spec-1.1.0"
 aes = "0.8.4" 
 sha2 = "0.11.0"

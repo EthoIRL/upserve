@@ -7,12 +7,13 @@ use clap::Parser;
 use tracing::{error, info, warn};
 use tracing_subscriber::FmtSubscriber;
 use proto::data::config;
-use proto::data::config::ClientConfig;
 use proto::data::state::{Connection, State};
 use crate::cli::{ApplicationArguments, Commands};
+use crate::data::config::ClientConfig;
 
 mod cli;
 mod remote;
+pub mod data;
 
 fn main() {
     println!(r#"

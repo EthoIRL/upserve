@@ -13,7 +13,7 @@ use rand::Rng;
 use rand::rngs::StdRng;
 use thiserror::Error;
 use tracing::{info, warn};
-use crate::data::config::{ClientConfig, Secret, ServerConfig};
+use crate::data::config::Secret;
 use crate::network::packet::{Challenge, HeaderPacket, PacketInfo};
 
 pub struct State<T: Serialize + for<'a> Deserialize<'a> + Default + Clone> {
@@ -140,7 +140,6 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default + Clone + Secret> State<T>
             config
         }
     }
-    
     
     pub fn make_cipher(shared_secret: &str) -> Aes256Gcm {
         let mut sha_hasher = Sha256::new();
