@@ -13,6 +13,7 @@ use rand::Rng;
 use rand::rngs::StdRng;
 use thiserror::Error;
 use tracing::{info, warn};
+use crate::data::config::{ClientConfig, Secret, ServerConfig};
 use crate::network::packet::{Challenge, HeaderPacket, PacketInfo};
 
 pub struct State<T: Serialize + for<'a> Deserialize<'a> + Default + Clone> {
@@ -131,21 +132,24 @@ impl From<aes_gcm::Error> for SendError {
     }
 }
 
-impl<T: Serialize + for<'a> Deserialize<'a> + Default + Clone> State<T> {
-    pub fn new(config: T, shared_secret: String) -> Self {
+impl<T: Serialize + for<'a> Deserialize<'a> + Default + Clone + Secret> State<T> {
+    pub fn new(config: T) -> Self {
+        Self {
+            running: AtomicBool::new(true),
+            cipher: Self::make_cipher(&config.get_secret()),
+            config
+        }
+    }
+    
+    
+    pub fn make_cipher(shared_secret: &str) -> Aes256Gcm {
         let mut sha_hasher = Sha256::new();
         sha_hasher.update(shared_secret.as_bytes());
 
         let secret_hash = sha_hasher.finalize();
         let aes_gcm_key = Key::<Aes256Gcm>::from_slice(&secret_hash);
 
-        let cipher = Aes256Gcm::new(aes_gcm_key);
-
-        State {
-            running: AtomicBool::new(true),
-            config,
-            cipher
-        }
+        Aes256Gcm::new(aes_gcm_key)
     }
 
     pub fn poll_packet(&self,

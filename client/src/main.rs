@@ -57,8 +57,7 @@ fn main() {
         }
     };
 
-    let secret = config.shared_secret.clone();
-    let client_state = Arc::new(State::new(config, secret));
+    let client_state = Arc::new(State::new(config));
 
     setup_shutdown(client_state.clone());
 

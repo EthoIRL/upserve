@@ -42,8 +42,7 @@ fn main() {
     let database_checkpoints = CheckpointOptions::new(Duration::from_mins(1));
     database::background_checkpoints(database.clone(), database_checkpoints);
 
-    let secret = config.shared_secret.clone();
-    let server_state = Arc::new(State::new(config, secret));
+    let server_state = Arc::new(State::new(config));
 
     setup_shutdown_handler(server_state.clone(), database.clone());
 

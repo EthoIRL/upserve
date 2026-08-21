@@ -7,6 +7,10 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use crate::ALLOWED_CHARACTERS;
 
+pub trait Secret {
+    fn get_secret(&self) -> &str;
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ClientConfig {
     pub master: SocketAddr,
@@ -24,6 +28,12 @@ impl Default for ClientConfig {
             shared_secret: String::from("upserve-default-password-change!"),
             ids: (4, String::from("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-+~"))
         }
+    }
+}
+
+impl Secret for ClientConfig {
+    fn get_secret(&self) -> &str {
+        &self.shared_secret
     }
 }
 
@@ -70,6 +80,12 @@ impl Default for ServerConfig {
                 time_per_mb: Duration::from_millis(300),
             }
         }
+    }
+}
+
+impl Secret for ServerConfig {
+    fn get_secret(&self) -> &str {
+        &self.shared_secret
     }
 }
 
