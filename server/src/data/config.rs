@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::str::FromStr;
 use std::time::Duration;
 use serde::{Deserialize, Serialize};
+use proto::ALLOWED_CHARACTERS;
 use proto::data::config::{Secret, Validation, ValidationError};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -30,7 +31,9 @@ pub struct Upload {
     pub max_timeout: Duration,
 
     #[serde(with = "humantime_serde")]
-    pub time_per_mb: Duration
+    pub time_per_mb: Duration,
+
+    pub ids: (usize, String)
 }
 
 impl Default for ServerConfig {
@@ -46,6 +49,7 @@ impl Default for ServerConfig {
                 max_mb: Some(500),
                 max_timeout: Duration::from_mins(5),
                 time_per_mb: Duration::from_millis(300),
+                ids: (4, String::from("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-+~"))
             }
         }
     }
@@ -65,6 +69,18 @@ impl Validation for ServerConfig {
 
         if self.shared_secret.len() < 8 {
             return Err(ValidationError::ShortSecret);
+        }
+
+        if self.upload.ids.0 < 3 {
+            return Err(ValidationError::ShortId);
+        }
+
+        if self.upload.ids.1.len() < 8 {
+            return Err(ValidationError::NoIdChars);
+        }
+
+        if self.upload.ids.1.chars().any(|char| !ALLOWED_CHARACTERS.contains(char)) {
+            return Err(ValidationError::InvalidId);
         }
 
         Ok(())
