@@ -2,6 +2,8 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::time::Duration;
+use rand::prelude::StdRng;
+use rand::RngExt;
 use serde::{Deserialize, Serialize};
 use proto::ALLOWED_CHARACTERS;
 use proto::data::config::{Secret, Validation, ValidationError};
@@ -33,7 +35,7 @@ pub struct Upload {
     #[serde(with = "humantime_serde")]
     pub time_per_mb: Duration,
 
-    pub ids: (usize, String)
+    pub id: Id
 }
 
 impl Default for ServerConfig {
@@ -49,7 +51,12 @@ impl Default for ServerConfig {
                 max_mb: Some(500),
                 max_timeout: Duration::from_mins(5),
                 time_per_mb: Duration::from_millis(300),
-                ids: (4, String::from("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-+~"))
+                id: Id {
+                    length: 4,
+                    r#type: IdType::Ascii {
+                        set: String::from("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-._~!$&'()*+,;=:@%")
+                    },
+                }
             }
         }
     }
@@ -71,18 +78,67 @@ impl Validation for ServerConfig {
             return Err(ValidationError::ShortSecret);
         }
 
-        if self.upload.ids.0 < 3 {
-            return Err(ValidationError::ShortId);
-        }
+        match &self.upload.id.r#type {
+            IdType::Ascii { set } => {
+                if self.upload.id.length < 3 {
+                    return Err(ValidationError::ShortId);
+                }
+                
+                if set.len() < 8 {
+                    return Err(ValidationError::NoIdChars);
+                }
 
-        if self.upload.ids.1.len() < 8 {
-            return Err(ValidationError::NoIdChars);
-        }
-
-        if self.upload.ids.1.chars().any(|char| !ALLOWED_CHARACTERS.contains(char)) {
-            return Err(ValidationError::InvalidId);
+                if set.chars().any(|char| !ALLOWED_CHARACTERS.contains(char)) {
+                    return Err(ValidationError::InvalidId);
+                }
+            },
+            IdType::Unicode => {
+                if self.upload.id.length < 1 {
+                    return Err(ValidationError::ShortId);
+                }
+            }
         }
 
         Ok(())
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct Id {
+    pub length: usize,
+    pub r#type: IdType
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub enum IdType {
+    Ascii {
+        set: String
+    },
+    Unicode
+}
+
+impl Id {
+    pub fn generate_id(&self) -> String {
+        let mut rand: StdRng = rand::make_rng();
+
+        match &self.r#type {
+            IdType::Ascii { set } => {
+                let mut random_id = String::with_capacity(self.length);
+
+                for index in 0..self.length {
+                    let char_index = rand.random_range(0..set.len());
+
+                    random_id.insert(index, set.chars().nth(char_index)
+                        .expect("Failed to extract char from allowed character set during id generation."));
+                }
+                
+                random_id
+            }
+            IdType::Unicode => {
+                (0..self.length)
+                    .map(|_| rand.random::<char>())
+                    .collect()
+            }
+        }
     }
 }

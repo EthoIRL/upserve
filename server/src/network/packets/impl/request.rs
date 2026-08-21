@@ -38,7 +38,7 @@ impl PacketHandler for UploadRequestPacket {
         let mut rand: StdRng = rand::make_rng();
 
         // TODO: Temporary; implement a good character set!
-        let id = proto::generate_id(&state.config.upload.ids.1, state.config.upload.ids.0);
+        let id = state.config.upload.id.generate_id();
         let key = rand.random();
         
         database.content.insert(Content {
