@@ -15,7 +15,7 @@ use thiserror::Error;
 use tracing::{info, warn};
 use crate::network::packet::{Challenge, HeaderPacket, PacketInfo};
 
-pub struct State<T: Serialize + for<'a> Deserialize<'a> + Default> {
+pub struct State<T: Serialize + for<'a> Deserialize<'a> + Default + Clone> {
     pub running: AtomicBool,
     pub config: T,
 
@@ -42,11 +42,11 @@ impl Connection {
         }
     }
     
-    pub fn send_packet<P: PacketInfo + bitcode::Encode, T: Serialize + for<'a> Deserialize<'a> + Default>(&mut self, state: &State<T>, packet: P) -> Result<(), SendError> {
+    pub fn send_packet<P: PacketInfo + bitcode::Encode, T: Serialize + for<'a> Deserialize<'a> + Default + Clone>(&mut self, state: &State<T>, packet: P) -> Result<(), SendError> {
         self.send_raw_packet(state, P::ID, bitcode::encode(&packet))
     }
 
-    pub fn send_raw_packet<T: Serialize + for<'a> Deserialize<'a> + Default>(&mut self, state: &State<T>, packet_id: u8, packet_data: Vec<u8>) -> Result<(), SendError> {
+    pub fn send_raw_packet<T: Serialize + for<'a> Deserialize<'a> + Default + Clone>(&mut self, state: &State<T>, packet_id: u8, packet_data: Vec<u8>) -> Result<(), SendError> {
         let nonce_bytes = &self.atomic_nonce.generate();
         let nonce = Nonce::from_slice(nonce_bytes);
 
@@ -131,7 +131,7 @@ impl From<aes_gcm::Error> for SendError {
     }
 }
 
-impl<T: Serialize + for<'a> Deserialize<'a> + Default> State<T> {
+impl<T: Serialize + for<'a> Deserialize<'a> + Default + Clone> State<T> {
     pub fn new(config: T, shared_secret: String) -> Self {
         let mut sha_hasher = Sha256::new();
         sha_hasher.update(shared_secret.as_bytes());

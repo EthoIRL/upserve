@@ -8,7 +8,6 @@ bitcode = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }
 chrono = { workspace = true }
-ctrlc = { workspace = true }
 rand = { workspace = true }
 serde = { workspace = true }
 humantime-serde = "1.1.1"

@@ -18,6 +18,7 @@ thiserror = { workspace = true }
 chrono = { workspace = true }
 bitcode = { workspace = true }
 xxhash-rust = { workspace = true }
+ctrlc = { workspace = true }
 infer = "0.19.0"
 clap_derive = "4.6.1"
 clap = { version = "4.6.1", features = ["color", "suggestions"] }

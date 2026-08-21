@@ -1,6 +1,7 @@
 use std::env;
 use std::net::TcpStream;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use clap::Parser;
 use tracing::{error, info, warn};
@@ -59,7 +60,7 @@ fn main() {
     let secret = config.shared_secret.clone();
     let client_state = Arc::new(State::new(config, secret));
 
-    proto::setup_exit_handler(client_state.clone());
+    setup_shutdown(client_state.clone());
 
     info!("Attempting to connect to remote server... ({}:{})", client_state.config.master.ip(), client_state.config.master.port());
 
@@ -106,4 +107,11 @@ fn main() {
             }
         }
     }
+}
+
+pub fn setup_shutdown(state: Arc<State<ClientConfig>>) {
+    ctrlc::set_handler(move || {
+        state.running.store(false, Ordering::SeqCst);
+        info!("Shutting down gracefully...");
+    }).expect("Error setting Ctrl-C handler");
 }
