@@ -6,9 +6,9 @@ use proto::data::state::{Connection, State};
 use proto::network::packet::PacketInfo;
 use proto::network::r#impl::chunk::ChunkPacket;
 use proto::network::r#impl::delete::DeletePacket;
+use proto::network::r#impl::list::ListPacket;
 use proto::network::r#impl::message::MessagePacket;
 use proto::network::r#impl::request::UploadRequestPacket;
-use proto::network::r#impl::response::UploadResponsePacket;
 use crate::data::config::ServerConfig;
 use crate::data::database::UpserveDatabase;
 use crate::network::packets::error::GenericError;
@@ -21,7 +21,7 @@ pub fn handle_client_packet(connection: &mut Connection, peer_address: SocketAdd
     info!("[{}:{}] Client requested packet [{}]", peer_address.ip(), peer_address.port(), id);
 
     let response = match id {
-        // ListPacket::ID => ListPacket::handle(connection, data, state, server_database),
+        ListPacket::ID => ListPacket::handle(connection, data, state, server_database),
         UploadRequestPacket::ID => UploadRequestPacket::handle(connection, data, state, server_database),
         ChunkPacket::ID => ChunkPacket::handle(connection, data, state, server_database),
         DeletePacket::ID => DeletePacket::handle(connection, data, state, server_database),
