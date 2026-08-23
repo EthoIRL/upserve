@@ -154,6 +154,26 @@ impl Command for UploadCommand {
                     if let Err(err) = connection.send_packet(&state, chunk_packet) {
                         error!("Failed to send chunk packet, catastrophic error! ({})", err);
                     }
+
+                    state.generic_connection(connection, |_, id, data| {
+                        match id {
+                            MessagePacket::ID => {
+                                progress_bar.abandon();
+
+                                let Ok(response) = bitcode::decode::<MessagePacket>(&data) else {
+                                    error!("Failed to decode message packet");
+                                    return false;
+                                };
+
+                                if response.r#type == ResponseType::Error {
+                                    error!("Failed to upload file ({})", response.message);
+                                }
+                            },
+                            _ => error!("Upload parser cannot handle unknown packet! (ID: {})", id)
+                        }
+
+                        return false;
+                    });
                     
                     break;
                 };
@@ -169,26 +189,6 @@ impl Command for UploadCommand {
                     progress_bar.abandon();
                     break
                 }
-
-                state.generic_connection(connection, |_, id, data| {
-                    match id {
-                        MessagePacket::ID => {
-                            progress_bar.abandon();
-                            
-                            let Ok(response) = bitcode::decode::<MessagePacket>(&data) else {
-                                error!("Failed to decode message packet");
-                                return false;
-                            };
-
-                            if response.r#type == ResponseType::Error {
-                                error!("Failed to upload file ({})", response.message);
-                            }
-                        },
-                        _ => error!("Upload parser cannot handle unknown packet! (ID: {})", id)
-                    }
-
-                    return false;
-                });
 
                 progress_bar.set_position(id as u64 * CHUNK_SIZE);
                 

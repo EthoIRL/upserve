@@ -83,6 +83,8 @@ impl PacketHandler for ChunkPacket {
                 
                 info!("Final validation success");
 
+                connection.send_packet(state, MessagePacket::ok())?;
+
                 return Ok(())
             }
             
@@ -104,8 +106,6 @@ impl PacketHandler for ChunkPacket {
         let offset = chunk.id.wrapping_mul(chunk.data.len() as u32) as u64;
         database.save_media_chunk(&content.id, offset, chunk.data)
             .map_err(UploadError::ChunkFailure)?;
-
-        connection.send_packet(state, MessagePacket::ok())?;
 
         Ok(())
     }
