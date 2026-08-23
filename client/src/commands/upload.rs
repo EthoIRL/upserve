@@ -40,7 +40,8 @@ impl Command for UploadCommand {
             .apply_modifier(UTF8_ROUND_CORNERS)
             .set_content_arrangement(ContentArrangement::Dynamic)
             .set_header(vec![
-                Cell::new("ID").fg(Color::Cyan).add_attribute(Attribute::Bold),
+                Cell::new("Status").add_attribute(Attribute::Bold),
+                Cell::new("ID").add_attribute(Attribute::Bold),
                 Cell::new("Name").add_attribute(Attribute::Bold),
                 Cell::new("Size").add_attribute(Attribute::Bold)
             ]);
@@ -87,7 +88,7 @@ impl Command for UploadCommand {
             };
 
             if let Err(err) = connection.send_packet(&state, upload_request) {
-                error!("Failed to send request upload packet, catastrophic error! ({})", err);
+                error!("[{}] Failed to send request packet,  catastrophic error! ({})", name, err);
                 continue
             }
 
@@ -96,24 +97,28 @@ impl Command for UploadCommand {
             state.generic_connection(connection, |_, id, data| {
                 match id {
                     MessagePacket::ID => {
-                        let Ok(response) = bitcode::decode::<MessagePacket>(&data) else {
-                            error!("Failed to decode message packet");
-                            return false;
+                        let message = match bitcode::decode::<MessagePacket>(&data) {
+                            Ok(response) => response,
+                            Err(err) => {
+                                error!("[{}] Failed to decode message packet ({})", name, err);
+                                return false;
+                            }
                         };
 
-                        if response.r#type == ResponseType::Error {
-                            error!("Failed to upload file ({})", response.message);
+                        if message.r#type == ResponseType::Error {
+                            error!("[{}] Failed to upload file ({})", name, message.message);
                         }
                     },
                     UploadResponsePacket::ID => {
-                        let Ok(response) = bitcode::decode::<UploadResponsePacket>(&data) else {
-                            error!("Failed to decode upload response packet");
-                            return false;
+                        upload_response = match bitcode::decode::<UploadResponsePacket>(&data) {
+                            Ok(response) => Some(response),
+                            Err(err) => {
+                                error!("[{}] Failed to decode response packet ({})", name, err);
+                                return false;
+                            }
                         };
-
-                        upload_response = Some(response);
                     }
-                    _ => error!("Upload parser cannot handle unknown packet! (ID: {})", id)
+                    _ => error!("[{}] Unknown upload request response (ID: {}) ", name, id)
                 }
 
                 return false;
@@ -131,12 +136,6 @@ impl Command for UploadCommand {
                         .progress_chars("#>-")
                 );
             progress_bar.set_message(name.clone());
-            
-            table.add_row(vec![
-                Cell::new(&upload_response.id).fg(Color::Cyan),
-                Cell::new(name),
-                Cell::new(human_bytes(size as f64)).fg(Color::Green)
-            ]);
 
             file.rewind()?;
             let mut id: u32 = 0;
@@ -152,28 +151,48 @@ impl Command for UploadCommand {
                     };
 
                     if let Err(err) = connection.send_packet(&state, chunk_packet) {
-                        error!("Failed to send chunk packet, catastrophic error! ({})", err);
+                        error!("[{}] Failed to send chunk packet, catastrophic error! ({})", name, err);
                     }
+                    
+                    let mut success = false;
 
                     state.generic_connection(connection, |_, id, data| {
                         match id {
                             MessagePacket::ID => {
                                 progress_bar.abandon();
 
-                                let Ok(response) = bitcode::decode::<MessagePacket>(&data) else {
-                                    error!("Failed to decode message packet");
-                                    return false;
+                                let message = match bitcode::decode::<MessagePacket>(&data) {
+                                    Ok(response) => response,
+                                    Err(err) => {
+                                        error!("[{}] Failed to decode message packet ({})", name, err);
+                                        return false;
+                                    }
                                 };
 
-                                if response.r#type == ResponseType::Error {
-                                    error!("Failed to upload file ({})", response.message);
+                                match message.r#type {
+                                    ResponseType::Error => {
+                                        error!("[{}] Failed to upload file ({})", name, message.message);
+                                    },
+                                    ResponseType::Ok => success = true
                                 }
                             },
-                            _ => error!("Upload parser cannot handle unknown packet! (ID: {})", id)
+                            _ => error!("[{}] Unknown final chunk response (ID: {}) ", name, id)
                         }
 
                         return false;
                     });
+
+                    let status = match success {
+                        true => Cell::new("Uploaded").fg(Color::Green),
+                        false => Cell::new("Failed").fg(Color::Red)
+                    };
+                    
+                    table.add_row(vec![
+                        status,
+                        Cell::new(&upload_response.id).fg(Color::Cyan),
+                        Cell::new(name.clone()),
+                        Cell::new(human_bytes(size as f64)).fg(Color::Green)
+                    ]);
                     
                     break;
                 };
@@ -185,7 +204,7 @@ impl Command for UploadCommand {
                 };
 
                 if let Err(err) = connection.send_packet(&state, chunk_packet) {
-                    error!("Failed to send chunk packet, catastrophic error! ({})", err);
+                    error!("[{}] Failed to send chunk packet, catastrophic error! ({})", name, err);
                     progress_bar.abandon();
                     break
                 }
@@ -198,7 +217,9 @@ impl Command for UploadCommand {
             progress_bar.finish();
         }
 
-        println!("\n{table}\n");
+        if !table.is_empty() {
+            println!("\n\n{table}\n\n");            
+        }
 
         Ok(())
     }
