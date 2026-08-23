@@ -1,17 +1,24 @@
-use std::{fs, io};
+use std::fs::OpenOptions;
+use std::hash::Hasher;
+use std::io::{Read, Seek};
 use std::path::PathBuf;
 use std::sync::Arc;
 use clap_derive::Args;
-use thiserror::Error;
-use tracing::{error, info};
-use xxhash_rust::xxh3::{xxh3_128, xxh3_64};
+use comfy_table::{Attribute, Cell, Color, ContentArrangement, Table};
+use comfy_table::modifiers::UTF8_ROUND_CORNERS;
+use comfy_table::presets::UTF8_FULL_CONDENSED;
+use human_bytes::human_bytes;
+use indicatif::{ProgressBar, ProgressStyle};
+use tracing::error;
+use xxhash_rust::xxh3::{xxh3_64, Xxh3};
+use proto::CHUNK_SIZE;
 use proto::data::state::{Connection, State};
 use proto::network::packet::PacketInfo;
 use proto::network::r#impl::chunk::ChunkPacket;
 use proto::network::r#impl::message::{MessagePacket, ResponseType};
 use proto::network::r#impl::request::UploadRequestPacket;
 use proto::network::r#impl::response::UploadResponsePacket;
-use crate::commands::command::{Command, CommandError};
+use crate::commands::command::{Command, CommandError, UploadError};
 use crate::data::config::ClientConfig;
 
 #[derive(Debug, Args)]
@@ -20,105 +27,71 @@ pub struct UploadCommand {
     file_paths: Vec<PathBuf>
 }
 
-#[derive(Error, Debug)]
-pub enum UploadError {
-    #[error("Failed to read and parse directory ({0})")]
-    Directory(PathBuf),
-
-    #[error("Failed to read file from disk ({0}, {1})")]
-    Read(PathBuf, io::Error),
-
-    #[error("File has no name? ({0})")]
-    Name(PathBuf)
-}
-
 impl Command for UploadCommand {
     fn handle(&self, connection: &mut Connection, state: &Arc<State<ClientConfig>>) -> Result<(), CommandError> {
-        let file_path = &self.file_paths[0];
+        let (files, directories): (Vec<PathBuf>, Vec<PathBuf>) = self.file_paths
+            .clone()
+            .into_iter()
+            .partition(|path| path.is_file());
 
-        let data = fs::read(file_path)
-            .map_err(|err| UploadError::Read(file_path.clone(), err))
-            .unwrap();
+        let mut table = Table::new();
+        table
+            .load_preset(UTF8_FULL_CONDENSED)
+            .apply_modifier(UTF8_ROUND_CORNERS)
+            .set_content_arrangement(ContentArrangement::Dynamic)
+            .set_header(vec![
+                Cell::new("ID").fg(Color::Cyan).add_attribute(Attribute::Bold),
+                Cell::new("Name").add_attribute(Attribute::Bold),
+                Cell::new("Size").add_attribute(Attribute::Bold)
+            ]);
 
-        let Some(file_name) = file_path.file_name() else {
-            panic!("todo");
-            // return Err(UploadError::Name(file_path.clone()));
-        };
+        for file_path in files {
+            let mut file = OpenOptions::new()
+                .read(true)
+                .open(&file_path)?;
+            
+            let mut buffer = vec![0u8; CHUNK_SIZE as usize];
+            let mut hasher = Xxh3::new();
+            
+            let mut chunk_hashes: Vec<u64> = vec![];
+            
+            loop {
+                let length = file.read(&mut buffer)?;
+                
+                if length == 0 {
+                    break;
+                };
 
-        let name = file_name
-            .to_string_lossy()
-            .to_string();
-
-        let size = data.len();
-        let hash = xxh3_128(&data);
-
-        let chunks: Vec<Vec<u8>> = data
-            .chunks(proto::CHUNK_SIZE as usize)
-            .map(|chunk| chunk.to_vec())
-            .collect();
-
-        let chunk_hashes: Vec<u64> = chunks
-            .iter()
-            .map(|chunk | xxh3_64(&chunk))
-            .collect();
-
-        let upload_request_packet = UploadRequestPacket {
-            name,
-            hash,
-            chunks: chunk_hashes,
-            size: size as u64,
-        };
-
-        if let Err(err) = connection.send_packet(&state, upload_request_packet) {
-            error!("Failed to send request upload packet, catastrophic error! ({})", err);
-            panic!("gg");
-        }
-
-        let mut upload_response: Option<UploadResponsePacket> = None;
-
-        state.generic_connection(connection, |_, id, data| {
-            match id {
-                MessagePacket::ID => {
-                    let Ok(response) = bitcode::decode::<MessagePacket>(&data) else {
-                        error!("Failed to decode message packet");
-                        return false;
-                    };
-
-                    if response.r#type == ResponseType::Error {
-                        error!("Failed to upload file ({})", response.message);
-                    }
-                },
-                UploadResponsePacket::ID => {
-                    let Ok(response) = bitcode::decode::<UploadResponsePacket>(&data) else {
-                        error!("Failed to decode upload response packet");
-                        return false;
-                    };
-
-                    upload_response = Some(response);
-                }
-                _ => error!("Upload parser cannot handle unknown packet! (ID: {})", id)
+                chunk_hashes.push(xxh3_64(&buffer));
+                hasher.write(&buffer);
             }
-
-            return false;
-        });
-
-        let Some(upload_response) = upload_response else {
-            panic!("bad resopnsee");
-        };
-
-        info!("{}", upload_response.id);
-
-        for (id, chunk) in chunks.iter().enumerate() {
-            let chunk_packet = ChunkPacket {
-                key: upload_response.key,
-                id: id as u32,
-                data: chunk.clone(),
+            
+            let hash = hasher.digest128();
+            let Some(file_name) = file_path.file_name() else {
+                return Err(UploadError::Name(file_path).into());
+            };
+            
+            let name = file_name
+                .to_string_lossy()
+                .to_string();
+            
+            let size = file
+                .metadata()?
+                .len();
+            
+            let upload_request = UploadRequestPacket {
+                name: name.clone(),
+                hash,
+                chunks: chunk_hashes,
+                size,
             };
 
-            if let Err(err) = connection.send_packet(&state, chunk_packet) {
-                error!("Failed to send chunk packet, catastrophic error! ({})", err);
-                panic!("gg");
+            if let Err(err) = connection.send_packet(&state, upload_request) {
+                error!("Failed to send request upload packet, catastrophic error! ({})", err);
+                continue
             }
+
+            let mut upload_response: Option<UploadResponsePacket> = None;
 
             state.generic_connection(connection, |_, id, data| {
                 match id {
@@ -132,23 +105,100 @@ impl Command for UploadCommand {
                             error!("Failed to upload file ({})", response.message);
                         }
                     },
+                    UploadResponsePacket::ID => {
+                        let Ok(response) = bitcode::decode::<UploadResponsePacket>(&data) else {
+                            error!("Failed to decode upload response packet");
+                            return false;
+                        };
+
+                        upload_response = Some(response);
+                    }
                     _ => error!("Upload parser cannot handle unknown packet! (ID: {})", id)
                 }
 
                 return false;
             });
+
+            let Some(upload_response) = upload_response else { 
+                continue 
+            };
+
+            let progress_bar = ProgressBar::new(size);
+            progress_bar
+                .set_style(
+                    ProgressStyle::with_template("[{msg}] [{elapsed_precise}] [{wide_bar:.cyan/blue}] {decimal_bytes}/{decimal_total_bytes} ({decimal_bytes_per_sec}, {eta})")
+                        .unwrap_or(ProgressStyle::default_bar())
+                        .progress_chars("#>-")
+                );
+            progress_bar.set_message(name.clone());
+            
+            table.add_row(vec![
+                Cell::new(&upload_response.id).fg(Color::Cyan),
+                Cell::new(name),
+                Cell::new(human_bytes(size as f64)).fg(Color::Green)
+            ]);
+
+            file.rewind()?;
+            let mut id: u32 = 0;
+            
+            loop {
+                let length = file.read(&mut buffer)?;
+
+                if length == 0 {
+                    let chunk_packet = ChunkPacket {
+                        key: upload_response.key,
+                        id: u32::MAX,
+                        data: vec![],
+                    };
+
+                    if let Err(err) = connection.send_packet(&state, chunk_packet) {
+                        error!("Failed to send chunk packet, catastrophic error! ({})", err);
+                    }
+                    
+                    break;
+                };
+
+                let chunk_packet = ChunkPacket {
+                    key: upload_response.key,
+                    id,
+                    data: buffer.to_vec(),
+                };
+
+                if let Err(err) = connection.send_packet(&state, chunk_packet) {
+                    error!("Failed to send chunk packet, catastrophic error! ({})", err);
+                    progress_bar.abandon();
+                    break
+                }
+
+                state.generic_connection(connection, |_, id, data| {
+                    match id {
+                        MessagePacket::ID => {
+                            progress_bar.abandon();
+                            
+                            let Ok(response) = bitcode::decode::<MessagePacket>(&data) else {
+                                error!("Failed to decode message packet");
+                                return false;
+                            };
+
+                            if response.r#type == ResponseType::Error {
+                                error!("Failed to upload file ({})", response.message);
+                            }
+                        },
+                        _ => error!("Upload parser cannot handle unknown packet! (ID: {})", id)
+                    }
+
+                    return false;
+                });
+
+                progress_bar.set_position(id as u64 * CHUNK_SIZE);
+                
+                id += 1;
+            }
+
+            progress_bar.finish();
         }
 
-        let chunk_packet = ChunkPacket {
-            key: upload_response.key,
-            id: u32::MAX,
-            data: vec![],
-        };
-
-        if let Err(err) = connection.send_packet(&state, chunk_packet) {
-            error!("Failed to send chunk packet, catastrophic error! ({})", err);
-            panic!("gg");
-        }
+        println!("\n{table}\n");
 
         Ok(())
     }
