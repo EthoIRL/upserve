@@ -1,0 +1,13 @@
+use std::sync::Arc;
+use thiserror::Error;
+use proto::data::state::{Connection, State};
+use crate::data::config::ClientConfig;
+
+pub trait Command {
+    fn handle(&self, connection: &mut Connection, state: &Arc<State<ClientConfig>>) -> Result<(), CommandError>;
+}
+
+#[derive(Error, Debug)]
+pub enum CommandError {
+    
+}

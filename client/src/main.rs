@@ -9,11 +9,13 @@ use tracing_subscriber::FmtSubscriber;
 use proto::data::config;
 use proto::data::state::{Connection, State};
 use crate::cli::{ApplicationArguments, Commands};
+use crate::commands::{delete, upload};
+use crate::commands::command::Command;
 use crate::data::config::ClientConfig;
 
 mod cli;
-mod remote;
 pub mod data;
+pub mod commands;
 
 fn main() {
     println!(r#"
@@ -90,20 +92,20 @@ fn main() {
     
     if let Some(command) = args.command {
         match command {
-            Commands::Upload { paths } => {
-                if let Err(err) = remote::handle_upload(&mut connection, &client_state, &paths) {
+            Commands::Upload(upload) => { 
+                if let Err(err) = upload.handle(&mut connection, &client_state) {
                     error!("Failed to upload file ({})", err);
                 }
-            },
-            Commands::Delete { target } => {
-                if let Err(err) = remote::handle_delete(&mut connection, &client_state, &target) {
+            }
+            Commands::Delete(delete) => {
+                if let Err(err) = delete.handle(&mut connection, &client_state) {
                     error!("Failed to delete file ({})", err);
                 }
-            },
-            Commands::List => {
-                // if let Err(err) = remote::handle_list(&mut connection, &client_state) {
-                //     error!("Failed to retrieve list from remote server ({})", err);
-                // }
+            }
+            Commands::List(list) => {
+                if let Err(err) = list.handle(&mut connection, &client_state) {
+                    error!("Failed to retrieve list from remote server ({})", err);
+                }
             }
         }
     }

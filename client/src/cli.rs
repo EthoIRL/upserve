@@ -1,5 +1,7 @@
-use std::path::PathBuf;
 use clap_derive::{Parser, Subcommand};
+use crate::commands::delete::DeleteCommand;
+use crate::commands::list::ListCommand;
+use crate::commands::upload::UploadCommand;
 
 #[derive(Debug, Subcommand)]
 #[command(
@@ -12,19 +14,13 @@ use clap_derive::{Parser, Subcommand};
 )]
 pub enum Commands {
     /// [REMOTE] Add a file(s) to UpServe remote server
-    Upload {
-        /// Path to file ["D:/videos/01-12-44.mp4", "./image.jpg", or "D:/Programming/config.txt"]
-        paths: Vec<PathBuf>,
-    },
+    Upload(UploadCommand),
 
     /// [REMOTE] Deletes a file from the remote UpServe server
-    Delete {
-        /// Identifier/ID for file ["Pum3h9", "aW40G1"]
-        target: String,
-    },
+    Delete(DeleteCommand),
 
     /// List all uploaded files
-    List,
+    List(ListCommand),
 }
 
 #[derive(Debug, Parser)]
