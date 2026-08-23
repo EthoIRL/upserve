@@ -65,7 +65,7 @@ fn main() {
 
     info!("Attempting to connect to remote server... ({}:{})", client_state.config.master.ip(), client_state.config.master.port());
 
-    let stream = match TcpStream::connect(client_state.config.master) {
+    let stream = match TcpStream::connect_timeout(&client_state.config.master, Duration::from_secs(15)) {
         Ok(stream) => stream,
         Err(err) => {
             error!("Error connecting to master server: {}", err);
