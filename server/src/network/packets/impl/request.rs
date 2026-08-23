@@ -3,7 +3,7 @@ use chrono::Utc;
 use parking_lot::RwLock;
 use rand::RngExt;
 use rand::rngs::StdRng;
-use proto::{ALLOWED_CHARACTERS, CHUNK_SIZE};
+use proto::CHUNK_SIZE;
 use proto::data::state::{Connection, State};
 use proto::network::r#impl::request::UploadRequestPacket;
 use proto::network::r#impl::response::UploadResponsePacket;

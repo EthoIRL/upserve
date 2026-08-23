@@ -1,6 +1,3 @@
-use rand::RngExt;
-use rand::rngs::StdRng;
-
 pub mod network;
 pub mod data;
 

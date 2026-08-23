@@ -9,7 +9,6 @@ use tracing_subscriber::FmtSubscriber;
 use proto::data::config;
 use proto::data::state::{Connection, State};
 use crate::cli::{ApplicationArguments, Commands};
-use crate::commands::{delete, upload};
 use crate::commands::command::Command;
 use crate::data::config::ClientConfig;
 

@@ -1,5 +1,4 @@
 use bitcode::{Decode, Encode};
-use std::collections::HashMap;
 use std::fs::OpenOptions;
 use std::{fs, io, thread};
 use std::io::{Seek, SeekFrom, Write};
