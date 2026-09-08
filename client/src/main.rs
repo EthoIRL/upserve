@@ -15,6 +15,7 @@ use crate::data::config::ClientConfig;
 mod cli;
 pub mod data;
 pub mod commands;
+pub mod utils;
 
 fn main() {
     println!(r#"

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use thiserror::Error;
 use proto::data::state::{Connection, State};
 use crate::data::config::ClientConfig;
+use crate::utils::zip::ZipError;
 
 pub trait Command {
     fn handle(&self, connection: &mut Connection, state: &Arc<State<ClientConfig>>) -> Result<(), CommandError>;
@@ -21,5 +22,8 @@ pub enum CommandError {
 #[derive(Error, Debug)]
 pub enum UploadError {
     #[error("Couldn't determine filename ({0})")]
-    Name(PathBuf)
+    Name(PathBuf),
+
+    #[error(transparent)]
+    Zip(#[from] ZipError)
 }

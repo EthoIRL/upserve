@@ -1,6 +1,7 @@
+use crate::utils::zip::zip_directory;
 use std::fs::OpenOptions;
 use std::hash::Hasher;
-use std::io::{Read, Seek};
+use std::io::{Cursor, Read, Seek};
 use std::path::PathBuf;
 use std::sync::Arc;
 use clap_derive::Args;
@@ -20,6 +21,7 @@ use proto::network::r#impl::request::UploadRequestPacket;
 use proto::network::r#impl::response::UploadResponsePacket;
 use crate::commands::command::{Command, CommandError, UploadError};
 use crate::data::config::ClientConfig;
+use crate::utils::source::Source;
 
 #[derive(Debug, Args)]
 pub struct UploadCommand {
@@ -29,11 +31,6 @@ pub struct UploadCommand {
 
 impl Command for UploadCommand {
     fn handle(&self, connection: &mut Connection, state: &Arc<State<ClientConfig>>) -> Result<(), CommandError> {
-        let (files, directories): (Vec<PathBuf>, Vec<PathBuf>) = self.file_paths
-            .clone()
-            .into_iter()
-            .partition(|path| path.is_file());
-
         let mut table = Table::new();
         table
             .load_preset(UTF8_FULL_CONDENSED)
@@ -46,18 +43,49 @@ impl Command for UploadCommand {
                 Cell::new("Size").add_attribute(Attribute::Bold)
             ]);
 
-        for file_path in files {
-            let mut file = OpenOptions::new()
-                .read(true)
-                .open(&file_path)?;
+        for file_path in &self.file_paths {
+            let Some(file_name) = file_path.file_name() else {
+                return Err(UploadError::Name(file_path.clone()).into());
+            };
+
+            let mut name = file_name
+                .to_string_lossy()
+                .to_string();
             
+            if file_path.is_dir() {
+                name.push_str(".zip");
+            }
+            
+            let (mut reader, size) = match file_path.is_file() {
+                true => {
+                    let file = OpenOptions::new()
+                        .read(true)
+                        .open(&file_path)?;
+
+                    let size = file
+                        .metadata()?
+                        .len();
+
+                    (Source::File(file), size)
+                }
+                false => {
+                    let data: Vec<u8> = zip_directory(&file_path)
+                        .map_err(UploadError::from)?;
+                    
+                    let size = data.len() as u64;
+
+                    (Source::Other(Cursor::new(data)), size)
+                }
+            };
+
+
             let mut buffer = vec![0u8; CHUNK_SIZE as usize];
             let mut hasher = Xxh3::new();
             
             let mut chunk_hashes: Vec<u64> = vec![];
             
             loop {
-                let length = file.read(&mut buffer)?;
+                let length = reader.read(&mut buffer)?;
                 
                 if length == 0 {
                     break;
@@ -68,17 +96,6 @@ impl Command for UploadCommand {
             }
             
             let hash = hasher.digest128();
-            let Some(file_name) = file_path.file_name() else {
-                return Err(UploadError::Name(file_path).into());
-            };
-            
-            let name = file_name
-                .to_string_lossy()
-                .to_string();
-            
-            let size = file
-                .metadata()?
-                .len();
             
             let upload_request = UploadRequestPacket {
                 name: name.clone(),
@@ -124,8 +141,8 @@ impl Command for UploadCommand {
                 return false;
             });
 
-            let Some(upload_response) = upload_response else { 
-                continue 
+            let Some(upload_response) = upload_response else {
+                continue
             };
 
             let progress_bar = ProgressBar::new(size);
@@ -137,11 +154,11 @@ impl Command for UploadCommand {
                 );
             progress_bar.set_message(name.clone());
 
-            file.rewind()?;
+            reader.rewind()?;
             let mut id: u32 = 0;
             
             loop {
-                let length = file.read(&mut buffer)?;
+                let length = reader.read(&mut buffer)?;
 
                 if length == 0 {
                     let chunk_packet = ChunkPacket {
