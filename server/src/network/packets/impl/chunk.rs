@@ -4,6 +4,7 @@ use infer::MatcherType;
 use parking_lot::RwLock;
 use tracing::info;
 use xxhash_rust::xxh3::{xxh3_128, xxh3_64};
+use proto::CHUNK_SIZE;
 use proto::data::state::{Connection, State};
 use proto::network::r#impl::chunk::ChunkPacket;
 use proto::network::r#impl::message::MessagePacket;
@@ -47,6 +48,7 @@ impl PacketHandler for ChunkPacket {
             if chunk.data.is_empty() {
                 info!("Computing end of file chunk validation response");
 
+                // TODO: Data Streaming
                 let data = database.get_media(&content.id.clone())
                     .map_err(UploadError::FetchFailure)?;
 
@@ -103,7 +105,7 @@ impl PacketHandler for ChunkPacket {
             return Err(UploadError::CorruptChunk(*chunk_hash, computed_hash).into());
         }
 
-        let offset = chunk.id.wrapping_mul(chunk.data.len() as u32) as u64;
+        let offset = chunk.id.wrapping_mul(CHUNK_SIZE as u32) as u64;
         database.save_media_chunk(&content.id, offset, chunk.data)
             .map_err(UploadError::ChunkFailure)?;
 
