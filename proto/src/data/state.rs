@@ -43,6 +43,16 @@ impl Connection {
         }
     }
     
+    pub fn create_sibling(&self) -> io::Result<Self> {
+        let stream = TcpStream::connect_timeout(&self.stream.peer_addr()?, Duration::from_secs(15))?;
+        
+        stream.set_read_timeout(self.stream.read_timeout()?)?;
+        stream.set_write_timeout(self.stream.write_timeout()?)?;
+        stream.set_nodelay(self.stream.nodelay()?)?;
+     
+        Ok(Self::new(stream))
+    }
+    
     pub fn send_packet<P: PacketInfo + bitcode::Encode, T: Serialize + for<'a> Deserialize<'a> + Default + Clone>(&mut self, state: &State<T>, packet: P) -> Result<(), SendError> {
         self.send_raw_packet(state, P::ID, bitcode::encode(&packet))
     }
@@ -138,6 +148,14 @@ impl<T: Serialize + for<'a> Deserialize<'a> + Default + Clone + Secret> State<T>
             running: AtomicBool::new(true),
             cipher: Self::make_cipher(&config.get_secret()),
             config
+        }
+    }
+    
+    pub fn create_sibling(&self) -> Self {
+        Self {
+            running: AtomicBool::new(true),
+            cipher: Self::make_cipher(&self.config.get_secret()),
+            config: self.config.clone()
         }
     }
     
