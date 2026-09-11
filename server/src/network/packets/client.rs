@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 use parking_lot::RwLock;
-use tracing::{info, warn};
+use tracing::warn;
 use proto::data::state::{Connection, State};
 use proto::network::packet::PacketInfo;
 use proto::network::r#impl::chunk::ChunkPacket;
@@ -18,8 +18,6 @@ pub trait PacketHandler {
 }
 
 pub fn handle_client_packet(connection: &mut Connection, peer_address: SocketAddr, id: u8, data: Vec<u8>, state: &Arc<State<ServerConfig>>, server_database: &Arc<RwLock<UpserveDatabase>>) {
-    info!("[{}:{}] Client requested packet [{}]", peer_address.ip(), peer_address.port(), id);
-
     let response = match id {
         ListPacket::ID => ListPacket::handle(connection, data, state, server_database),
         UploadRequestPacket::ID => UploadRequestPacket::handle(connection, data, state, server_database),
