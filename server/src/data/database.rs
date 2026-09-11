@@ -131,7 +131,7 @@ impl UpserveDatabase {
         let file_path = self.get_media_path(id)?;
         
         let mut file = OpenOptions::new()
-            .append(true)
+            .write(true)
             .create(true)
             .open(file_path)?;
             
