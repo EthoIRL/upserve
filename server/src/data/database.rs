@@ -8,7 +8,7 @@ use std::time::Duration;
 use chrono::Utc;
 use parking_lot::RwLock;
 use thiserror::Error;
-use tracing::error;
+use tracing::{error, info};
 use xxhash_rust::xxh3::xxh3_64;
 use crate::data::config::ServerConfig;
 use crate::data::map::ContentMap;
@@ -63,6 +63,8 @@ impl UpserveDatabase {
     }
     
     pub fn load(config: ServerConfig) -> Result<Self, LoadError> {
+        info!("Loading database from disk ({})", config.database_location.display());
+        
         if !config.database_location.exists() {
             fs::create_dir_all(&config.database_location)?;
             return Ok(Self::new(config));
@@ -114,6 +116,7 @@ impl UpserveDatabase {
         Ok(self.config.database_location.join(name))
     }
     
+    // TODO: Remove this, and use data streaming instead
     pub fn get_media(&self, id: &str) -> Result<Vec<u8>, FileError> {
         let file_path = self.get_media_path(id)?;
         
