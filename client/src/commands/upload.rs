@@ -4,6 +4,7 @@ use std::hash::Hasher;
 use std::io::{Cursor, Read, Seek};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::thread;
 use clap_derive::Args;
 use comfy_table::{Attribute, Cell, Color, ContentArrangement, Table};
 use comfy_table::modifiers::UTF8_ROUND_CORNERS;
@@ -78,7 +79,6 @@ impl Command for UploadCommand {
                 }
             };
 
-
             let mut buffer = vec![0u8; CHUNK_SIZE as usize];
             let mut hasher = Xxh3::new();
             
@@ -91,11 +91,12 @@ impl Command for UploadCommand {
                     break;
                 };
 
-                chunk_hashes.push(xxh3_64(&buffer));
-                hasher.write(&buffer);
+                chunk_hashes.push(xxh3_64(&buffer[..length]));
+                hasher.write(&buffer[..length]);
             }
             
             let hash = hasher.digest128();
+            drop(hasher);
             
             let upload_request = UploadRequestPacket {
                 name: name.clone(),
@@ -154,84 +155,127 @@ impl Command for UploadCommand {
                 );
             progress_bar.set_message(name.clone());
 
+            let (tx, rx) = crossbeam_channel::bounded::<ChunkPacket>(state.config.upload.queue);
+            let mut worker_handles = vec![];
+
+            for _ in 0..state.config.upload.connections {
+                let rx = rx.clone();
+                let mut worker_conn = connection.create_sibling()?;
+                let worker_state = state.create_sibling();
+                let worker_name = name.clone();
+
+                let handle = thread::spawn(move || {
+                    while let Ok(packet) = rx.recv() {
+                        if let Err(err) = worker_conn.send_packet(&worker_state, packet) {
+                            error!("[{}] Failed to send chunk packet: {}", worker_name, err);
+                            break;
+                        }
+
+                        worker_state.generic_connection(&mut worker_conn, |_, response_id, data| {
+                            match response_id {
+                                MessagePacket::ID => {
+                                    let message = match bitcode::decode::<MessagePacket>(&data) {
+                                        Ok(response) => response,
+                                        Err(err) => {
+                                            error!("[{}] Failed to decode message packet ({})", worker_name, err);
+                                            return false;
+                                        }
+                                    };
+
+                                    if let ResponseType::Error = message.r#type {
+                                        error!("[{}] Failed to upload chunk ({})", worker_name, message.message);
+                                    }
+                                },
+                                _ => error!("[{}] Unknown final chunk response (ID: {})", worker_name, response_id),
+                            }
+                            false
+                        });
+                    }
+                });
+                worker_handles.push(handle);
+            }
+
             reader.rewind()?;
             let mut id: u32 = 0;
             
             loop {
                 let length = reader.read(&mut buffer)?;
-
+                
                 if length == 0 {
-                    let chunk_packet = ChunkPacket {
-                        key: upload_response.key,
-                        id: u32::MAX,
-                        data: vec![],
-                    };
-
-                    if let Err(err) = connection.send_packet(&state, chunk_packet) {
-                        error!("[{}] Failed to send chunk packet, catastrophic error! ({})", name, err);
-                    }
-                    
-                    let mut success = false;
-
-                    state.generic_connection(connection, |_, id, data| {
-                        match id {
-                            MessagePacket::ID => {
-                                progress_bar.abandon();
-
-                                let message = match bitcode::decode::<MessagePacket>(&data) {
-                                    Ok(response) => response,
-                                    Err(err) => {
-                                        error!("[{}] Failed to decode message packet ({})", name, err);
-                                        return false;
-                                    }
-                                };
-
-                                match message.r#type {
-                                    ResponseType::Error => {
-                                        error!("[{}] Failed to upload file ({})", name, message.message);
-                                    },
-                                    ResponseType::Ok => success = true
-                                }
-                            },
-                            _ => error!("[{}] Unknown final chunk response (ID: {}) ", name, id)
-                        }
-
-                        return false;
-                    });
-
-                    let status = match success {
-                        true => Cell::new("Uploaded").fg(Color::Green),
-                        false => Cell::new("Failed").fg(Color::Red)
-                    };
-                    
-                    table.add_row(vec![
-                        status,
-                        Cell::new(&upload_response.id).fg(Color::Cyan),
-                        Cell::new(name.clone()),
-                        Cell::new(human_bytes(size as f64)).fg(Color::Green)
-                    ]);
-                    
                     break;
                 };
-
-                let chunk_packet = ChunkPacket {
+                
+                let packet = ChunkPacket {
                     key: upload_response.key,
                     id,
-                    data: buffer.to_vec(),
+                    data: buffer[..length].to_vec(),
                 };
-
-                if let Err(err) = connection.send_packet(&state, chunk_packet) {
-                    error!("[{}] Failed to send chunk packet, catastrophic error! ({})", name, err);
-                    progress_bar.abandon();
-                    break
+                
+                if tx.send(packet).is_err() {
+                    error!("[{}] Worker pool crashed or dropped channel", name);
+                    break;
                 }
-
+                
                 progress_bar.set_position(id as u64 * CHUNK_SIZE);
                 
                 id += 1;
             }
-
+            
+            drop(tx);
+            
+            for handle in worker_handles {
+                let _ = handle.join();
+            }
+            
             progress_bar.finish();
+            
+            let terminal_packet = ChunkPacket {
+                key: upload_response.key.clone(),
+                id: u32::MAX,
+                data: vec![],
+            };
+            
+            if let Err(err) = connection.send_packet(&state, terminal_packet) {
+                error!("[{}] Failed to send terminal packet: {}", name, err);
+            }
+            
+            let mut success = false;
+            progress_bar.finish();
+            
+            state.generic_connection(connection, |_, response_id, data| {
+                match response_id {
+                    MessagePacket::ID => {
+                        let message = match bitcode::decode::<MessagePacket>(&data) {
+                            Ok(response) => response,
+                            Err(err) => {
+                                error!("[{}] Failed to decode message packet ({})", name, err);
+                                return false;
+                            }
+                        };
+            
+                        match message.r#type {
+                            ResponseType::Error => {
+                                error!("[{}] Failed to upload file ({})", name, message.message);
+                            },
+                            ResponseType::Ok => success = true,
+                        }
+                    },
+                    _ => error!("[{}] Unknown final chunk response (ID: {})", name, response_id),
+                }
+                false
+            });
+            
+            let status = match success {
+                true => Cell::new("Uploaded").fg(Color::Green),
+                false => Cell::new("Failed").fg(Color::Red),
+            };
+            
+            table.add_row(vec![
+                status,
+                Cell::new(&upload_response.id).fg(Color::Cyan),
+                Cell::new(name.clone()),
+                Cell::new(human_bytes(size as f64)).fg(Color::Green),
+            ]);
         }
 
         if !table.is_empty() {

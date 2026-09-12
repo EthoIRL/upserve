@@ -109,6 +109,8 @@ impl PacketHandler for ChunkPacket {
         database.save_media_chunk(&content.id, offset, chunk.data)
             .map_err(UploadError::ChunkFailure)?;
 
+        connection.send_packet(state, MessagePacket::ok())?;
+
         Ok(())
     }
 }

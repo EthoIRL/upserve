@@ -39,6 +39,12 @@ pub enum ValidationError {
 
     #[error("Id has invalid characters")]
     InvalidId,
+
+    #[error("Must have at least a single connection")]
+    NoConnections,
+
+    #[error("Must have at least a single chunk queue")]
+    NoQueue
 }
 
 pub trait Validation {
