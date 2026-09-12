@@ -3,8 +3,8 @@ use crate::data::map::ContentMap;
 use bitcode::{Decode, Encode};
 use chrono::Utc;
 use parking_lot::RwLock;
-use std::fs::OpenOptions;
-use std::io::{Seek, SeekFrom, Write};
+use std::fs::{File, OpenOptions};
+use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -119,15 +119,15 @@ impl UpserveDatabase {
         Ok(self.config.database_location.join(name))
     }
 
-    // TODO: Remove this, and use data streaming instead
-    pub fn get_media(&self, id: &str) -> Result<Vec<u8>, FileError> {
+    pub fn get_media(&self, id: &str) -> Result<impl Read + use<>, FileError> {
         let file_path = self.get_media_path(id)?;
 
         if !file_path.exists() {
             return Err(FileError::Missing);
         }
 
-        Ok(fs::read(&file_path)?)
+        let file = File::open(file_path)?;
+        Ok(BufReader::new(file))
     }
 
     pub fn save_media_chunk(&self, id: &str, offset: u64, data: Vec<u8>) -> Result<(), FileError> {

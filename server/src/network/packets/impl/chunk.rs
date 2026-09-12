@@ -1,3 +1,4 @@
+use std::io::Read;
 use crate::data::config::ServerConfig;
 use crate::data::content::ContentType;
 use crate::data::database::UpserveDatabase;
@@ -12,7 +13,7 @@ use proto::network::r#impl::chunk::ChunkPacket;
 use proto::network::r#impl::message::MessagePacket;
 use std::sync::Arc;
 use tracing::info;
-use xxhash_rust::xxh3::{xxh3_64, xxh3_128};
+use xxhash_rust::xxh3::{xxh3_64, Xxh3};
 
 impl PacketHandler for ChunkPacket {
     fn handle(
@@ -50,12 +51,25 @@ impl PacketHandler for ChunkPacket {
             if chunk.data.is_empty() {
                 info!("Computing end of file chunk validation response");
 
-                // TODO: Data Streaming
-                let data = database
+                let mut file = database
                     .get_media(&content.id.clone())
                     .map_err(UploadError::FetchFailure)?;
 
-                let computed_hash = xxh3_128(&data);
+                let mut buffer = vec![0u8; CHUNK_SIZE as usize];
+                let mut hasher = Xxh3::new();
+                loop {
+                    let Ok(length) = file.read(&mut buffer) else {
+                        return Err(GenericError::Upload(UploadError::Corruption)); // TODO: New error
+                    };
+                    
+                    if length == 0 {
+                        break;
+                    };
+                    
+                    hasher.update(&buffer[..length]);
+                }
+
+                let computed_hash = hasher.digest128();
 
                 if content.hash != computed_hash {
                     info!("Final validation failure");
