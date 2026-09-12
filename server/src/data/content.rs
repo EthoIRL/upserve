@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 pub struct Content {
     pub hash: u128,
     pub chunks: Vec<u64>,
-    
+
     pub id: String,
     pub name: String,
     pub r#type: Option<ContentType>,
@@ -13,8 +13,8 @@ pub struct Content {
 
     pub upload_date: i64,
     pub size: u64,
-    
-    pub key: u32
+
+    pub key: u32,
 }
 
 #[derive(Serialize, Deserialize, Decode, Encode, Clone, Debug)]
@@ -23,5 +23,5 @@ pub enum ContentType {
     Image,
     Audio,
     Text,
-    Other
+    Other,
 }

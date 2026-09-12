@@ -1,19 +1,19 @@
+use crate::data::database::FileError;
+use proto::data::state::SendError;
 use std::sync::PoisonError;
 use thiserror::Error;
-use proto::data::state::SendError;
-use crate::data::database::FileError;
 
 #[derive(Error, Debug)]
 pub enum GenericError {
     #[error("Failed to obtain read/write access to the internal database")]
     Database,
-    
+
     #[error("Failed to send packet ({0})")]
     Packet(#[from] SendError),
 
     #[error("Failed to decode packet ({0})")]
     Decode(#[from] bitcode::Error),
-    
+
     #[error(transparent)]
     Delete(#[from] DeleteError),
 
@@ -21,7 +21,7 @@ pub enum GenericError {
     Upload(#[from] UploadError),
 
     #[error("Client sent an unknown packet id ({0})")]
-    Unknown(u8)
+    Unknown(u8),
 }
 
 impl<T> From<PoisonError<T>> for GenericError {
@@ -37,7 +37,7 @@ pub enum UploadError {
 
     #[error("File is too big (Max: {0}mb)")]
     TooBig(u64),
-    
+
     #[error("Corrupted or invalid max chunks needed! (Server: {0}+1 Client: {1})")]
     ChunkMismatch(u32, u32),
 
@@ -55,9 +55,9 @@ pub enum UploadError {
 
     #[error("Corruption occurred in an unknown location")]
     Corruption,
-    
+
     #[error("File hash does not match (S:{0} != C:{1})")]
-    Hash(u128, u128)
+    Hash(u128, u128),
 }
 
 #[derive(Error, Debug)]
@@ -66,5 +66,5 @@ pub enum DeleteError {
     Id,
 
     #[error("Couldn't delete media from disk")]
-    DeletionFailure(FileError)
+    DeletionFailure(FileError),
 }

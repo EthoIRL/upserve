@@ -1,60 +1,73 @@
-use std::io::{BufRead, BufReader, ErrorKind, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::Arc;
-use std::sync::atomic::Ordering;
-use std::{io, thread};
-use std::fs::File;
-use std::time::Duration;
-use parking_lot::RwLock;
-use thiserror::Error;
-use tracing::{error, info, warn};
-use proto::ALLOWED_CHARACTERS;
-use proto::data::state::State;
 use crate::data::config::ServerConfig;
 use crate::data::content::Content;
 use crate::data::database::{FileError, UpserveDatabase};
 use crate::network::error::TcpServerError;
+use parking_lot::RwLock;
+use proto::ALLOWED_CHARACTERS;
+use proto::data::state::State;
+use std::fs::File;
+use std::io::{BufRead, BufReader, ErrorKind, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use std::{io, thread};
+use thiserror::Error;
+use tracing::{error, info, warn};
 
-pub fn start_web_listener(server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>) -> Result<(), TcpServerError> {
+pub fn start_web_listener(
+    server_state: Arc<State<ServerConfig>>,
+    server_database: Arc<RwLock<UpserveDatabase>>,
+) -> Result<(), TcpServerError> {
     let listener = TcpListener::bind(server_state.config.web)?;
 
-    info!("Web interface ready & waiting for connections! (http://{}:{}/)", server_state.config.web.ip(), server_state.config.web.port());
+    info!(
+        "Web interface ready & waiting for connections! (http://{}:{}/)",
+        server_state.config.web.ip(),
+        server_state.config.web.port()
+    );
 
-    thread::spawn(move || loop {
-        if !server_state.running.load(Ordering::Relaxed) {
-            return;
-        }
+    thread::spawn(move || {
+        loop {
+            if !server_state.running.load(Ordering::Relaxed) {
+                return;
+            }
 
-        match listener.accept() {
-            Ok((mut stream, _)) => {
-                let server_database_clone = server_database.clone();
-                let server_state = server_state.clone();
-                thread::spawn(move || {
-                    let Ok(stream_copy) = stream.try_clone() else {
-                        error!("failed to acquire stream copy");
-                        return;
-                    };
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    let server_database_clone = server_database.clone();
+                    let server_state = server_state.clone();
+                    thread::spawn(move || {
+                        let Ok(stream_copy) = stream.try_clone() else {
+                            error!("failed to acquire stream copy");
+                            return;
+                        };
 
-                    if let Err(err) = handle_web_connection(stream_copy, server_state, server_database_clone) {
-                        if let Ok(addr) = stream.peer_addr() {
-                            error!("[{}:{}] {}", addr.ip(), addr.port(), err);
+                        if let Err(err) =
+                            handle_web_connection(stream_copy, server_state, server_database_clone)
+                        {
+                            if let Ok(addr) = stream.peer_addr() {
+                                error!("[{}:{}] {}", addr.ip(), addr.port(), err);
+                            }
+
+                            const CLOSE_RESPONSE: &[u8] =
+                                "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                    .as_bytes();
+
+                            let _ = stream.write_all(CLOSE_RESPONSE);
+                            let _ = stream.flush();
+                            let _ = stream.shutdown(Shutdown::Both);
                         }
-
-                        const CLOSE_RESPONSE: &[u8] = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".as_bytes();
-
-                        let _ = stream.write_all(CLOSE_RESPONSE);
-                        let _ = stream.flush();
-                        let _ = stream.shutdown(Shutdown::Both);
-                    }
-                });
-            },
-            Err(err) => {
-                if err.kind() == ErrorKind::WouldBlock {
-                    thread::sleep(Duration::from_millis(10));
-                    continue;
+                    });
                 }
+                Err(err) => {
+                    if err.kind() == ErrorKind::WouldBlock {
+                        thread::sleep(Duration::from_millis(10));
+                        continue;
+                    }
 
-                warn!("Error accepting connection ({})", err);
+                    warn!("Error accepting connection ({})", err);
+                }
             }
         }
     });
@@ -77,7 +90,7 @@ pub enum MediaQueryError {
     Unknown,
 
     #[error("Failed acquire internal media data ({0})")]
-    File(#[from] FileError)
+    File(#[from] FileError),
 }
 
 #[derive(Error, Debug)]
@@ -98,7 +111,7 @@ pub enum ParseError {
     NoDeliminator,
 
     #[error("Bad or invalid id requested")]
-    BadId
+    BadId,
 }
 
 struct MediaRequest<'a> {
@@ -127,7 +140,7 @@ impl<'a> MediaRequest<'a> {
 
         let (path, raw) = match path.strip_suffix("&raw") {
             Some(p) => (p, true),
-            None => (path, false)
+            None => (path, false),
         };
 
         // While unbounded in matches the incoming length check should prevent abuse
@@ -140,18 +153,22 @@ impl<'a> MediaRequest<'a> {
             return Err(ParseError::BadId);
         };
 
-        if !media_id.chars().all(|char| ALLOWED_CHARACTERS.contains(char)) {
+        if !media_id
+            .chars()
+            .all(|char| ALLOWED_CHARACTERS.contains(char))
+        {
             return Err(ParseError::BadId);
         }
 
-        Ok(Self {
-            media_id,
-            raw,
-        })
+        Ok(Self { media_id, raw })
     }
 }
 
-pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>) -> Result<(), MediaQueryError> {
+pub fn handle_web_connection(
+    mut stream: TcpStream,
+    server_state: Arc<State<ServerConfig>>,
+    server_database: Arc<RwLock<UpserveDatabase>>,
+) -> Result<(), MediaQueryError> {
     let mut request_reader = BufReader::new(&mut stream);
 
     let mut line = String::new();
@@ -161,54 +178,92 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
 
     match stream.peer_addr() {
         Ok(addr) => {
-            info!("[{}:{}] Connection requested media (ID: {}, Raw: {})", addr.ip(), addr.port(), request.media_id, request.raw);
+            info!(
+                "[{}:{}] Connection requested media (ID: {}, Raw: {})",
+                addr.ip(),
+                addr.port(),
+                request.media_id,
+                request.raw
+            );
         }
         Err(err) => {
-            warn!("Failed to retrieve peer address during web request! ({})", err);
-            return Err(MediaQueryError::Unknown)
+            warn!(
+                "Failed to retrieve peer address during web request! ({})",
+                err
+            );
+            return Err(MediaQueryError::Unknown);
         }
     }
 
     let content = {
         let database = server_database.read();
-        
-        database.content.get_by_id(request.media_id)
+
+        database
+            .content
+            .get_by_id(request.media_id)
             .ok_or(MediaQueryError::NotFound)?
             .clone()
     };
-    
+
     let Some(content_mime) = &content.mime else {
         warn!("Content does not have mime computed!! Is it done uploading yet?");
-        return Err(MediaQueryError::Unknown)
+        return Err(MediaQueryError::Unknown);
     };
 
     let (og_type, og_tag, og_mime, html_tag) = match content_mime.as_str() {
         m if m.starts_with("video/") => (
             "video.other",
-            format!(r#"<meta property="og:video" content="{}/{}&raw">"#, server_state.config.open_graph_url, request.media_id),
+            format!(
+                r#"<meta property="og:video" content="{}/{}&raw">"#,
+                server_state.config.open_graph_url, request.media_id
+            ),
             format!(r#"<meta property="og:video:type" content="{}">"#, m),
-            format!(r#"<video controls src="/{}&raw" style="width:100%;height:100%"></video>"#, request.media_id)
+            format!(
+                r#"<video controls src="/{}&raw" style="width:100%;height:100%"></video>"#,
+                request.media_id
+            ),
         ),
         m if m.starts_with("image/") => (
             "website",
-            format!(r#"<meta property="og:image" content="{}/{}&raw">"#, server_state.config.open_graph_url, request.media_id),
+            format!(
+                r#"<meta property="og:image" content="{}/{}&raw">"#,
+                server_state.config.open_graph_url, request.media_id
+            ),
             format!(r#"<meta property="og:image:type" content="{}">"#, m),
-            format!(r#"<img src="/{}&raw">"#, request.media_id)
+            format!(r#"<img src="/{}&raw">"#, request.media_id),
         ),
         m if m.starts_with("audio/") => (
             "website",
-            format!(r#"<meta property="og:audio" content="{}/{}&raw">"#, server_state.config.open_graph_url, request.media_id),
+            format!(
+                r#"<meta property="og:audio" content="{}/{}&raw">"#,
+                server_state.config.open_graph_url, request.media_id
+            ),
             format!(r#"<meta property="og:audio:type" content="{}">"#, m),
-            format!(r#"<audio controls src="/{}&raw"></audio>"#, request.media_id)
+            format!(
+                r#"<audio controls src="/{}&raw"></audio>"#,
+                request.media_id
+            ),
         ),
         _ => {
-            write_raw_content(&mut stream, server_database, &request, &content, &content.name)?;
+            write_raw_content(
+                &mut stream,
+                server_database,
+                &request,
+                &content,
+                &content.name,
+            )?;
             return Ok(());
-        },
+        }
     };
 
     if request.raw {
-        write_raw_content(&mut stream, server_database, &request, &content, &content.name)?;
+        write_raw_content(
+            &mut stream,
+            server_database,
+            &request,
+            &content,
+            &content.name,
+        )?;
         return Ok(());
     }
 
@@ -251,43 +306,47 @@ pub fn handle_web_connection(mut stream: TcpStream, server_state: Arc<State<Serv
     Ok(())
 }
 
-fn write_raw_content(stream: &mut TcpStream, server_database: Arc<RwLock<UpserveDatabase>>, request: &MediaRequest, content: &Content, file_name: &str) -> Result<(), MediaQueryError> {
-    let file_path = {
-        server_database
-            .read()
-            .get_media_path(request.media_id)?
-    };
-    
+fn write_raw_content(
+    stream: &mut TcpStream,
+    server_database: Arc<RwLock<UpserveDatabase>>,
+    request: &MediaRequest,
+    content: &Content,
+    file_name: &str,
+) -> Result<(), MediaQueryError> {
+    let file_path = { server_database.read().get_media_path(request.media_id)? };
+
     if !file_path.exists() {
-        return Err(MediaQueryError::File(FileError::Missing))
+        return Err(MediaQueryError::File(FileError::Missing));
     }
 
     let Some(mime_type) = &content.mime else {
         warn!("Content does not have mime computed!! Is it done uploading yet?");
-        return Err(MediaQueryError::Unknown)
+        return Err(MediaQueryError::Unknown);
     };
 
-    write!(stream,
-           "HTTP/1.1 200 OK\r\n\
+    write!(
+        stream,
+        "HTTP/1.1 200 OK\r\n\
            Content-Type: {}\r\n\
            Transfer-Encoding: chunked\r\n\
            Content-Disposition: attachment; filename=\"{}\"\r\n\
            Connection: close\r\n\r\n",
-           &mime_type, file_name)?;
-    
+        &mime_type, file_name
+    )?;
+
     let file = File::open(file_path)?;
     let mut reader = BufReader::with_capacity(proto::CHUNK_SIZE as usize, file);
-    
+
     loop {
         let buffer = reader.fill_buf()?;
         let length = buffer.len();
-        
+
         if length == 0 {
             break;
         }
 
         write_chunk(stream, buffer)?;
-        
+
         reader.consume(length);
     }
 
