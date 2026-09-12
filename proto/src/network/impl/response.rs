@@ -1,11 +1,11 @@
+use crate::network::packet::PacketInfo;
 use bitcode::{Decode, Encode};
 use serde::{Deserialize, Serialize};
-use crate::network::packet::PacketInfo;
 
 #[derive(Serialize, Deserialize, Decode, Encode)]
 pub struct UploadResponsePacket {
     pub key: u32,
-    pub id: String
+    pub id: String,
 }
 
 impl PacketInfo for UploadResponsePacket {

@@ -1,11 +1,11 @@
+use crate::network::packet::PacketInfo;
 use bitcode::{Decode, Encode};
 use serde::{Deserialize, Serialize};
-use crate::network::packet::PacketInfo;
 
 #[derive(Serialize, Deserialize, Decode, Encode, Clone, Debug)]
 pub struct MessagePacket {
     pub r#type: ResponseType,
-    pub message: String
+    pub message: String,
 }
 
 impl PacketInfo for MessagePacket {
@@ -14,10 +14,7 @@ impl PacketInfo for MessagePacket {
 
 impl MessagePacket {
     pub fn new(r#type: ResponseType, message: String) -> Self {
-        Self {
-            r#type,
-            message,
-        }
+        Self { r#type, message }
     }
 
     pub fn ok() -> Self {
@@ -38,5 +35,5 @@ impl MessagePacket {
 #[derive(Serialize, Deserialize, Decode, Encode, Clone, Debug, PartialOrd, PartialEq)]
 pub enum ResponseType {
     Ok,
-    Error
+    Error,
 }

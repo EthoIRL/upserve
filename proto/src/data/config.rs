@@ -1,6 +1,6 @@
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
-use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 pub trait Secret {
@@ -19,9 +19,8 @@ pub enum LoadError {
     IO(#[from] std::io::Error),
 
     #[error("{0}")]
-    Validation(#[from] ValidationError)
+    Validation(#[from] ValidationError),
 }
-
 
 #[derive(Error, Debug)]
 pub enum ValidationError {
@@ -44,14 +43,16 @@ pub enum ValidationError {
     NoConnections,
 
     #[error("Must have at least a single chunk queue")]
-    NoQueue
+    NoQueue,
 }
 
 pub trait Validation {
     fn validate(&self) -> Result<(), ValidationError>;
 }
 
-pub fn load_config<T: Serialize + for<'a> Deserialize<'a> + Default + Validation>(path: PathBuf) -> Result<T, LoadError> {
+pub fn load_config<T: Serialize + for<'a> Deserialize<'a> + Default + Validation>(
+    path: PathBuf,
+) -> Result<T, LoadError> {
     if !path.exists() {
         let config = T::default();
         save_config(&config, path)?;
@@ -72,7 +73,10 @@ pub fn load_config<T: Serialize + for<'a> Deserialize<'a> + Default + Validation
     Ok(config)
 }
 
-pub fn save_config<T: Serialize + for<'a> Deserialize<'a> + Default>(config: &T, path: PathBuf) -> Result<(), LoadError> {
+pub fn save_config<T: Serialize + for<'a> Deserialize<'a> + Default>(
+    config: &T,
+    path: PathBuf,
+) -> Result<(), LoadError> {
     let toml_str = toml::to_string_pretty(config)?;
     fs::write(path, toml_str)?;
     Ok(())
