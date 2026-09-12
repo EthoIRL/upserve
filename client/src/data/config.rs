@@ -1,6 +1,6 @@
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use serde::{Deserialize, Serialize};
 use proto::data::config::{Secret, Validation, ValidationError};
+use serde::{Deserialize, Serialize};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ClientConfig {
@@ -8,18 +8,18 @@ pub struct ClientConfig {
 
     // Any string; can be treated like a password.
     pub shared_secret: String,
-    
+
     #[serde(flatten)]
-    pub upload: Upload
+    pub upload: Upload,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Upload {
     // Total amount of connections to a remote master server... (Multithreading)
     pub connections: usize,
-    
+
     // Total amount of file queued into memory (CHUNK_SIZE * Queue)
-    pub queue: usize
+    pub queue: usize,
 }
 
 impl Default for ClientConfig {
@@ -30,7 +30,7 @@ impl Default for ClientConfig {
             upload: Upload {
                 connections: 4,
                 queue: 128,
-            }
+            },
         }
     }
 }

@@ -1,24 +1,25 @@
+use crate::cli::{ApplicationArguments, Commands};
+use crate::commands::command::Command;
+use crate::data::config::ClientConfig;
+use clap::Parser;
+use proto::data::config;
+use proto::data::state::{Connection, State};
 use std::env;
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
-use clap::Parser;
 use tracing::{error, info, warn};
 use tracing_subscriber::FmtSubscriber;
-use proto::data::config;
-use proto::data::state::{Connection, State};
-use crate::cli::{ApplicationArguments, Commands};
-use crate::commands::command::Command;
-use crate::data::config::ClientConfig;
 
 mod cli;
-pub mod data;
 pub mod commands;
+pub mod data;
 pub mod utils;
 
 fn main() {
-    println!(r#"
+    println!(
+        r#"
                                                                                 -###
 ### ####         ####                                                  -#####--#### 
  ##  ##         ##  #                                         -#####-      ####. +# 
@@ -32,7 +33,8 @@ fn main() {
      Internet payload delivery service                      # #  .##+#+     #       
      Version: 0.1.0                                         ##-##      ##- ##       
                                                              #.           ##        
-"#);
+"#
+    );
     tracing::subscriber::set_global_default(FmtSubscriber::new())
         .expect("Failed to set default tracing subscriber.");
 
@@ -41,7 +43,9 @@ fn main() {
     let home = match env::home_dir() {
         Some(home) => home,
         None => {
-            error!("Couldn't find home directory, see https://doc.rust-lang.org/std/env/fn.home_dir.html");
+            error!(
+                "Couldn't find home directory, see https://doc.rust-lang.org/std/env/fn.home_dir.html"
+            );
             return;
         }
     };
@@ -51,7 +55,8 @@ fn main() {
         return;
     }
 
-    let config: ClientConfig = match config::load_config(home.join(".config").join("upserve.toml")) {
+    let config: ClientConfig = match config::load_config(home.join(".config").join("upserve.toml"))
+    {
         Ok(config) => config,
         Err(err) => {
             error!("Failed to load config from disk!");
@@ -64,23 +69,38 @@ fn main() {
 
     setup_shutdown(client_state.clone());
 
-    info!("Attempting to connect to remote server... ({}:{})", client_state.config.master.ip(), client_state.config.master.port());
+    info!(
+        "Attempting to connect to remote server... ({}:{})",
+        client_state.config.master.ip(),
+        client_state.config.master.port()
+    );
 
-    let stream = match TcpStream::connect_timeout(&client_state.config.master, Duration::from_secs(15)) {
-        Ok(stream) => stream,
-        Err(err) => {
-            error!("Error connecting to master server: {}", err);
-            return;
-        }
-    };
+    let stream =
+        match TcpStream::connect_timeout(&client_state.config.master, Duration::from_secs(15)) {
+            Ok(stream) => stream,
+            Err(err) => {
+                error!("Error connecting to master server: {}", err);
+                return;
+            }
+        };
 
-    info!("Connected to remote server ({}:{})", client_state.config.master.ip(), client_state.config.master.port());
+    info!(
+        "Connected to remote server ({}:{})",
+        client_state.config.master.ip(),
+        client_state.config.master.port()
+    );
 
-    if stream.set_read_timeout(Some(Duration::from_secs(15))).is_err() {
+    if stream
+        .set_read_timeout(Some(Duration::from_secs(15)))
+        .is_err()
+    {
         error!("Failed to set stream read timeout");
     }
 
-    if stream.set_write_timeout(Some(Duration::from_secs(15))).is_err() {
+    if stream
+        .set_write_timeout(Some(Duration::from_secs(15)))
+        .is_err()
+    {
         error!("Failed to set stream write timeout");
     }
 
@@ -89,10 +109,10 @@ fn main() {
     }
 
     let mut connection = Connection::new(stream);
-    
+
     if let Some(command) = args.command {
         match command {
-            Commands::Upload(upload) => { 
+            Commands::Upload(upload) => {
                 if let Err(err) = upload.handle(&mut connection, &client_state) {
                     error!("Failed to upload file ({})", err);
                 }
@@ -115,5 +135,6 @@ pub fn setup_shutdown(state: Arc<State<ClientConfig>>) {
     ctrlc::set_handler(move || {
         state.running.store(false, Ordering::SeqCst);
         info!("Shutting down gracefully...");
-    }).expect("Error setting Ctrl-C handler");
+    })
+    .expect("Error setting Ctrl-C handler");
 }

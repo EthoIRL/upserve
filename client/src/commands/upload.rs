@@ -1,37 +1,41 @@
+use crate::commands::command::{Command, CommandError, UploadError};
+use crate::data::config::ClientConfig;
+use crate::utils::source::Source;
 use crate::utils::zip::zip_directory;
+use clap_derive::Args;
+use comfy_table::modifiers::UTF8_ROUND_CORNERS;
+use comfy_table::presets::UTF8_FULL_CONDENSED;
+use comfy_table::{Attribute, Cell, Color, ContentArrangement, Table};
+use human_bytes::human_bytes;
+use indicatif::{ProgressBar, ProgressStyle};
+use proto::CHUNK_SIZE;
+use proto::data::state::{Connection, State};
+use proto::network::r#impl::chunk::ChunkPacket;
+use proto::network::r#impl::message::{MessagePacket, ResponseType};
+use proto::network::r#impl::request::UploadRequestPacket;
+use proto::network::r#impl::response::UploadResponsePacket;
+use proto::network::packet::PacketInfo;
 use std::fs::OpenOptions;
 use std::hash::Hasher;
 use std::io::{Cursor, Read, Seek};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
-use clap_derive::Args;
-use comfy_table::{Attribute, Cell, Color, ContentArrangement, Table};
-use comfy_table::modifiers::UTF8_ROUND_CORNERS;
-use comfy_table::presets::UTF8_FULL_CONDENSED;
-use human_bytes::human_bytes;
-use indicatif::{ProgressBar, ProgressStyle};
 use tracing::error;
-use xxhash_rust::xxh3::{xxh3_64, Xxh3};
-use proto::CHUNK_SIZE;
-use proto::data::state::{Connection, State};
-use proto::network::packet::PacketInfo;
-use proto::network::r#impl::chunk::ChunkPacket;
-use proto::network::r#impl::message::{MessagePacket, ResponseType};
-use proto::network::r#impl::request::UploadRequestPacket;
-use proto::network::r#impl::response::UploadResponsePacket;
-use crate::commands::command::{Command, CommandError, UploadError};
-use crate::data::config::ClientConfig;
-use crate::utils::source::Source;
+use xxhash_rust::xxh3::{Xxh3, xxh3_64};
 
 #[derive(Debug, Args)]
 pub struct UploadCommand {
     /// Path to file ["D:/videos/01-12-44.mp4", "./image.jpg", or "D:/Programming/config.txt"]
-    file_paths: Vec<PathBuf>
+    file_paths: Vec<PathBuf>,
 }
 
 impl Command for UploadCommand {
-    fn handle(&self, connection: &mut Connection, state: &Arc<State<ClientConfig>>) -> Result<(), CommandError> {
+    fn handle(
+        &self,
+        connection: &mut Connection,
+        state: &Arc<State<ClientConfig>>,
+    ) -> Result<(), CommandError> {
         let mut table = Table::new();
         table
             .load_preset(UTF8_FULL_CONDENSED)
@@ -41,7 +45,7 @@ impl Command for UploadCommand {
                 Cell::new("Status").add_attribute(Attribute::Bold),
                 Cell::new("ID").add_attribute(Attribute::Bold),
                 Cell::new("Name").add_attribute(Attribute::Bold),
-                Cell::new("Size").add_attribute(Attribute::Bold)
+                Cell::new("Size").add_attribute(Attribute::Bold),
             ]);
 
         for file_path in &self.file_paths {
@@ -49,30 +53,23 @@ impl Command for UploadCommand {
                 return Err(UploadError::Name(file_path.clone()).into());
             };
 
-            let mut name = file_name
-                .to_string_lossy()
-                .to_string();
-            
+            let mut name = file_name.to_string_lossy().to_string();
+
             if file_path.is_dir() {
                 name.push_str(".zip");
             }
-            
+
             let (mut reader, size) = match file_path.is_file() {
                 true => {
-                    let file = OpenOptions::new()
-                        .read(true)
-                        .open(&file_path)?;
+                    let file = OpenOptions::new().read(true).open(&file_path)?;
 
-                    let size = file
-                        .metadata()?
-                        .len();
+                    let size = file.metadata()?.len();
 
                     (Source::File(file), size)
                 }
                 false => {
-                    let data: Vec<u8> = zip_directory(&file_path)
-                        .map_err(UploadError::from)?;
-                    
+                    let data: Vec<u8> = zip_directory(&file_path).map_err(UploadError::from)?;
+
                     let size = data.len() as u64;
 
                     (Source::Other(Cursor::new(data)), size)
@@ -81,12 +78,12 @@ impl Command for UploadCommand {
 
             let mut buffer = vec![0u8; CHUNK_SIZE as usize];
             let mut hasher = Xxh3::new();
-            
+
             let mut chunk_hashes: Vec<u64> = vec![];
-            
+
             loop {
                 let length = reader.read(&mut buffer)?;
-                
+
                 if length == 0 {
                     break;
                 };
@@ -94,10 +91,10 @@ impl Command for UploadCommand {
                 chunk_hashes.push(xxh3_64(&buffer[..length]));
                 hasher.write(&buffer[..length]);
             }
-            
+
             let hash = hasher.digest128();
             drop(hasher);
-            
+
             let upload_request = UploadRequestPacket {
                 name: name.clone(),
                 hash,
@@ -106,8 +103,11 @@ impl Command for UploadCommand {
             };
 
             if let Err(err) = connection.send_packet(&state, upload_request) {
-                error!("[{}] Failed to send request packet,  catastrophic error! ({})", name, err);
-                continue
+                error!(
+                    "[{}] Failed to send request packet,  catastrophic error! ({})",
+                    name, err
+                );
+                continue;
             }
 
             let mut upload_response: Option<UploadResponsePacket> = None;
@@ -126,7 +126,7 @@ impl Command for UploadCommand {
                         if message.r#type == ResponseType::Error {
                             error!("[{}] Failed to upload file ({})", name, message.message);
                         }
-                    },
+                    }
                     UploadResponsePacket::ID => {
                         upload_response = match bitcode::decode::<UploadResponsePacket>(&data) {
                             Ok(response) => Some(response),
@@ -136,14 +136,14 @@ impl Command for UploadCommand {
                             }
                         };
                     }
-                    _ => error!("[{}] Unknown upload request response (ID: {}) ", name, id)
+                    _ => error!("[{}] Unknown upload request response (ID: {}) ", name, id),
                 }
 
                 return false;
             });
 
             let Some(upload_response) = upload_response else {
-                continue
+                continue;
             };
 
             let progress_bar = ProgressBar::new(size);
@@ -171,25 +171,38 @@ impl Command for UploadCommand {
                             break;
                         }
 
-                        worker_state.generic_connection(&mut worker_conn, |_, response_id, data| {
-                            match response_id {
-                                MessagePacket::ID => {
-                                    let message = match bitcode::decode::<MessagePacket>(&data) {
-                                        Ok(response) => response,
-                                        Err(err) => {
-                                            error!("[{}] Failed to decode message packet ({})", worker_name, err);
-                                            return false;
-                                        }
-                                    };
+                        worker_state.generic_connection(
+                            &mut worker_conn,
+                            |_, response_id, data| {
+                                match response_id {
+                                    MessagePacket::ID => {
+                                        let message = match bitcode::decode::<MessagePacket>(&data)
+                                        {
+                                            Ok(response) => response,
+                                            Err(err) => {
+                                                error!(
+                                                    "[{}] Failed to decode message packet ({})",
+                                                    worker_name, err
+                                                );
+                                                return false;
+                                            }
+                                        };
 
-                                    if let ResponseType::Error = message.r#type {
-                                        error!("[{}] Failed to upload chunk ({})", worker_name, message.message);
+                                        if let ResponseType::Error = message.r#type {
+                                            error!(
+                                                "[{}] Failed to upload chunk ({})",
+                                                worker_name, message.message
+                                            );
+                                        }
                                     }
-                                },
-                                _ => error!("[{}] Unknown final chunk response (ID: {})", worker_name, response_id),
-                            }
-                            false
-                        });
+                                    _ => error!(
+                                        "[{}] Unknown final chunk response (ID: {})",
+                                        worker_name, response_id
+                                    ),
+                                }
+                                false
+                            },
+                        );
                     }
                 });
                 worker_handles.push(handle);
@@ -197,51 +210,51 @@ impl Command for UploadCommand {
 
             reader.rewind()?;
             let mut id: u32 = 0;
-            
+
             loop {
                 let length = reader.read(&mut buffer)?;
-                
+
                 if length == 0 {
                     break;
                 };
-                
+
                 let packet = ChunkPacket {
                     key: upload_response.key,
                     id,
                     data: buffer[..length].to_vec(),
                 };
-                
+
                 if tx.send(packet).is_err() {
                     error!("[{}] Worker pool crashed or dropped channel", name);
                     break;
                 }
-                
+
                 progress_bar.set_position(id as u64 * CHUNK_SIZE);
-                
+
                 id += 1;
             }
-            
+
             drop(tx);
-            
+
             for handle in worker_handles {
                 let _ = handle.join();
             }
-            
+
             progress_bar.finish();
-            
+
             let terminal_packet = ChunkPacket {
                 key: upload_response.key.clone(),
                 id: u32::MAX,
                 data: vec![],
             };
-            
+
             if let Err(err) = connection.send_packet(&state, terminal_packet) {
                 error!("[{}] Failed to send terminal packet: {}", name, err);
             }
-            
+
             let mut success = false;
             progress_bar.finish();
-            
+
             state.generic_connection(connection, |_, response_id, data| {
                 match response_id {
                     MessagePacket::ID => {
@@ -252,24 +265,27 @@ impl Command for UploadCommand {
                                 return false;
                             }
                         };
-            
+
                         match message.r#type {
                             ResponseType::Error => {
                                 error!("[{}] Failed to upload file ({})", name, message.message);
-                            },
+                            }
                             ResponseType::Ok => success = true,
                         }
-                    },
-                    _ => error!("[{}] Unknown final chunk response (ID: {})", name, response_id),
+                    }
+                    _ => error!(
+                        "[{}] Unknown final chunk response (ID: {})",
+                        name, response_id
+                    ),
                 }
                 false
             });
-            
+
             let status = match success {
                 true => Cell::new("Uploaded").fg(Color::Green),
                 false => Cell::new("Failed").fg(Color::Red),
             };
-            
+
             table.add_row(vec![
                 status,
                 Cell::new(&upload_response.id).fg(Color::Cyan),
@@ -279,7 +295,7 @@ impl Command for UploadCommand {
         }
 
         if !table.is_empty() {
-            println!("\n\n{table}\n\n");            
+            println!("\n\n{table}\n\n");
         }
 
         Ok(())

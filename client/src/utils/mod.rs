@@ -1,2 +1,2 @@
-pub mod zip;
 pub mod source;
+pub mod zip;
