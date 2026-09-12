@@ -121,7 +121,9 @@ struct MediaRequest<'a> {
 
 impl<'a> MediaRequest<'a> {
     fn parse(line: &'a str) -> Result<Self, ParseError> {
-        if line.len() > 2048 {
+        const REQUEST_MAX_CHARS: usize = 64;
+        
+        if line.len() > REQUEST_MAX_CHARS {
             return Err(ParseError::Large(line.len()));
         }
 
