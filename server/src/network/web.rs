@@ -35,6 +35,16 @@ pub fn start_web_listener(
 
             match listener.accept() {
                 Ok((mut stream, _)) => {
+                    if let Err(err) = stream.set_read_timeout(Some(Duration::from_secs(5))) {
+                        warn!("failed to set stream read timeout ({})", err);
+                        continue;
+                    }
+
+                    if let Err(err) = stream.set_write_timeout(Some(Duration::from_secs(5))) {
+                        warn!("failed to set stream write timeout ({})", err);
+                        continue;
+                    }
+
                     let server_database_clone = server_database.clone();
                     let server_state = server_state.clone();
                     thread::spawn(move || {
@@ -122,7 +132,7 @@ struct MediaRequest<'a> {
 impl<'a> MediaRequest<'a> {
     fn parse(line: &'a str) -> Result<Self, ParseError> {
         const REQUEST_MAX_CHARS: usize = 64;
-        
+
         if line.len() > REQUEST_MAX_CHARS {
             return Err(ParseError::Large(line.len()));
         }
