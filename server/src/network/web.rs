@@ -127,7 +127,7 @@ impl<'a> MediaRequest<'a> {
             return Err(ParseError::Large(line.len()));
         }
 
-        let mut request_parts = line.split_whitespace();
+        let mut request_parts = line.splitn(3, char::is_whitespace);
 
         let method = request_parts.next().ok_or(ParseError::NoMethod)?;
         let path = request_parts.next().ok_or(ParseError::NoPath)?;
