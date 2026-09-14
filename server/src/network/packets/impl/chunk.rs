@@ -124,7 +124,7 @@ impl PacketHandler for ChunkPacket {
             return Err(UploadError::CorruptChunk(*chunk_hash, computed_hash).into());
         }
 
-        let offset = chunk.id.wrapping_mul(CHUNK_SIZE as u32) as u64;
+        let offset = (chunk.id as u64).wrapping_mul(CHUNK_SIZE);
         database
             .save_media_chunk(&content.id, offset, chunk.data)
             .map_err(UploadError::ChunkFailure)?;
