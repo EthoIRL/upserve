@@ -82,27 +82,6 @@ impl PacketHandler for ChunkPacket {
                     return Err(UploadError::Hash(computed_hash, content.hash).into());
                 }
 
-                let Some(content) = database.content.get_by_id_mut(&content.id) else {
-                    return Err(GenericError::Upload(UploadError::Corruption)); // TODO: New error
-                };
-
-                let mime = infer::get(&data);
-                content.r#type = Some(match mime {
-                    None => ContentType::Other,
-                    Some(r#type) => match r#type.matcher_type() {
-                        MatcherType::Audio => ContentType::Audio,
-                        MatcherType::Image => ContentType::Image,
-                        MatcherType::Text => ContentType::Text,
-                        MatcherType::Video => ContentType::Video,
-                        _ => ContentType::Other,
-                    },
-                });
-
-                content.mime = Some(
-                    mime.map(|mime| mime.to_string())
-                        .unwrap_or("application/octet-stream".to_string()),
-                );
-
                 info!("Final validation success");
 
                 connection.send_packet(state, MessagePacket::ok())?;
@@ -111,6 +90,29 @@ impl PacketHandler for ChunkPacket {
             }
 
             return Err(UploadError::ChunkMismatch(total_chunks, chunk.id).into());
+        }
+        
+        if chunk.id == 0 {
+            let Some(content) = database.content.get_by_id_mut(&content.id) else {
+                return Err(GenericError::Upload(UploadError::Corruption)); // TODO: New error
+            };
+
+            let mime = infer::get(&chunk.data);
+            content.r#type = Some(match mime {
+                None => ContentType::Other,
+                Some(r#type) => match r#type.matcher_type() {
+                    MatcherType::Audio => ContentType::Audio,
+                    MatcherType::Image => ContentType::Image,
+                    MatcherType::Text => ContentType::Text,
+                    MatcherType::Video => ContentType::Video,
+                    _ => ContentType::Other,
+                },
+            });
+
+            content.mime = Some(
+                mime.map(|mime| mime.to_string())
+                    .unwrap_or("application/octet-stream".to_string()),
+            );
         }
 
         let chunk_id = chunk.id.try_into().unwrap_or(usize::MAX);
