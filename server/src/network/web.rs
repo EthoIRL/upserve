@@ -6,7 +6,7 @@ use parking_lot::RwLock;
 use proto::ALLOWED_CHARACTERS;
 use proto::data::state::State;
 use std::fs::File;
-use std::io::{BufRead, BufReader, ErrorKind, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -181,10 +181,17 @@ pub fn handle_web_connection(
     server_state: Arc<State<ServerConfig>>,
     server_database: Arc<RwLock<UpserveDatabase>>,
 ) -> Result<(), MediaQueryError> {
-    let mut request_reader = BufReader::new(&mut stream);
+    const MAX_REQUEST_LENGTH: usize = 64;
+    let request_reader = BufReader::new(&mut stream);
 
-    let mut line = String::new();
-    request_reader.read_line(&mut line)?;
+    let mut line = String::with_capacity(32);
+    let length = request_reader
+        .take(MAX_REQUEST_LENGTH as u64)
+        .read_line(&mut line)?;
+
+    if length == 0 {
+        return Err(MediaQueryError::Unknown)
+    }
 
     let request = MediaRequest::parse(&line)?;
 
