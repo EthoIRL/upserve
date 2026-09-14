@@ -26,7 +26,7 @@ impl PacketHandler for ChunkPacket {
         let mut database = server_database.write();
 
         let Some(content) = database.content.get_by_key(chunk.key) else {
-            return Err(GenericError::Upload(UploadError::Corruption)); // TODO: New error
+            return Err(UploadError::BadKey(chunk.key))?;
         };
 
         let content = content.clone();
@@ -42,10 +42,13 @@ impl PacketHandler for ChunkPacket {
             .min(state.config.upload.max_timeout.as_millis() as i64);
 
         if upload_delta >= upload_timeout {
-            return Err(GenericError::Upload(UploadError::Corruption)); // TODO: New error
+            return Err(UploadError::Timeout)?;
         }
 
-        let total_chunks = content.chunks.len().try_into().unwrap_or(u32::MAX);
+        let total_chunks = content.chunks
+            .len()
+            .try_into()
+            .unwrap_or(u32::MAX);
 
         if chunk.id >= total_chunks {
             if chunk.data.is_empty() {
@@ -59,7 +62,7 @@ impl PacketHandler for ChunkPacket {
                 let mut hasher = Xxh3::new();
                 loop {
                     let Ok(length) = file.read(&mut buffer) else {
-                        return Err(GenericError::Upload(UploadError::Corruption)); // TODO: New error
+                        return Err(UploadError::Corruption)?;
                     };
                     
                     if length == 0 {
@@ -79,7 +82,7 @@ impl PacketHandler for ChunkPacket {
                         .delete_media(&content.id)
                         .map_err(UploadError::DeletionFailure)?;
 
-                    return Err(UploadError::Hash(computed_hash, content.hash).into());
+                    return Err(UploadError::Hash(computed_hash, content.hash))?;
                 }
 
                 info!("Final validation success");
@@ -89,12 +92,12 @@ impl PacketHandler for ChunkPacket {
                 return Ok(());
             }
 
-            return Err(UploadError::ChunkMismatch(total_chunks, chunk.id).into());
+            return Err(UploadError::ChunkMismatch(total_chunks, chunk.id))?;
         }
         
         if chunk.id == 0 {
             let Some(content) = database.content.get_by_id_mut(&content.id) else {
-                return Err(GenericError::Upload(UploadError::Corruption)); // TODO: New error
+                return Err(UploadError::Corruption)?;
             };
 
             let mime = infer::get(&chunk.data);
@@ -118,12 +121,12 @@ impl PacketHandler for ChunkPacket {
         let chunk_id = chunk.id.try_into().unwrap_or(usize::MAX);
 
         let Some(chunk_hash) = content.chunks.get(chunk_id) else {
-            return Err(GenericError::Upload(UploadError::Corruption)); // TODO: New error
+            return Err(UploadError::Corruption)?;
         };
 
         let computed_hash = xxh3_64(&chunk.data);
         if *chunk_hash != computed_hash {
-            return Err(UploadError::CorruptChunk(*chunk_hash, computed_hash).into());
+            return Err(UploadError::CorruptChunk(*chunk_hash, computed_hash))?;
         }
 
         let offset = (chunk.id as u64).wrapping_mul(CHUNK_SIZE);

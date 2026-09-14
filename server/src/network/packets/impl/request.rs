@@ -29,7 +29,7 @@ impl PacketHandler for UploadRequestPacket {
             .iter()
             .any(|content| content.hash == request.hash)
         {
-            return Err(GenericError::Upload(UploadError::Duplicate));
+            return Err(UploadError::Duplicate)?;
         }
 
         let computed_size: u64 = (request.chunks.len() as u64).saturating_mul(CHUNK_SIZE);
@@ -37,14 +37,14 @@ impl PacketHandler for UploadRequestPacket {
             let max_size: u64 = max_size_mb.saturating_mul(1_000_000);
 
             if computed_size > max_size {
-                return Err(UploadError::TooBig(max_size_mb).into());
+                return Err(UploadError::TooBig(max_size_mb))?;
             }
         }
 
         if request.size > computed_size {
             return Err(
-                UploadError::TooBig(computed_size.max(1_000_000).wrapping_div(1_000_000)).into(),
-            ); // TOOD: New error
+                UploadError::TooBig(computed_size.max(1_000_000).wrapping_div(1_000_000)),
+            )?;
         }
 
         let mut rand: StdRng = rand::make_rng();

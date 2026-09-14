@@ -32,6 +32,12 @@ impl<T> From<PoisonError<T>> for GenericError {
 
 #[derive(Error, Debug)]
 pub enum UploadError {
+    #[error("Unknown or invalid key ({0})")]
+    BadKey(u32),
+
+    #[error("Upload has timed out")]
+    Timeout,
+    
     #[error("Media with the associated hash already exists")]
     Duplicate,
 

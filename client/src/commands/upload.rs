@@ -50,7 +50,7 @@ impl Command for UploadCommand {
 
         for file_path in &self.file_paths {
             let Some(file_name) = file_path.file_name() else {
-                return Err(UploadError::Name(file_path.clone()).into());
+                return Err(UploadError::Name(file_path.clone()))?;
             };
 
             let mut name = file_name.to_string_lossy().to_string();

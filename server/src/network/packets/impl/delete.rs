@@ -20,7 +20,7 @@ impl PacketHandler for DeletePacket {
         let mut database = server_database.write();
 
         if !database.content.contains_id(&delete_packet.id) {
-            return Err(DeleteError::Id.into());
+            return Err(DeleteError::Id)?;
         }
 
         database.content.remove_by_id(&delete_packet.id);
