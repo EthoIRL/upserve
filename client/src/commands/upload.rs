@@ -163,6 +163,7 @@ impl Command for UploadCommand {
                 let mut worker_conn = connection.create_sibling()?;
                 let worker_state = state.create_sibling();
                 let worker_name = name.clone();
+                let worker_progress = progress_bar.clone(); 
 
                 let handle = thread::spawn(move || {
                     while let Ok(packet) = rx.recv() {
@@ -193,7 +194,11 @@ impl Command for UploadCommand {
                                                 "[{}] Failed to upload chunk ({})",
                                                 worker_name, message.message
                                             );
+                                            
+                                            return false;
                                         }
+                                        
+                                        worker_progress.inc(CHUNK_SIZE);
                                     }
                                     _ => error!(
                                         "[{}] Unknown final chunk response (ID: {})",
@@ -228,8 +233,6 @@ impl Command for UploadCommand {
                     error!("[{}] Worker pool crashed or dropped channel", name);
                     break;
                 }
-
-                progress_bar.set_position(id as u64 * CHUNK_SIZE);
 
                 id += 1;
             }
