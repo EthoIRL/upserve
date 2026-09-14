@@ -104,7 +104,7 @@ impl Command for UploadCommand {
 
             if let Err(err) = connection.send_packet(&state, upload_request) {
                 error!(
-                    "[{}] Failed to send request packet,  catastrophic error! ({})",
+                    "[{}] Failed to send request packet, catastrophic error! ({})",
                     name, err
                 );
                 continue;
@@ -256,7 +256,6 @@ impl Command for UploadCommand {
             }
 
             let mut success = false;
-            progress_bar.finish();
 
             state.generic_connection(connection, |_, response_id, data| {
                 match response_id {
