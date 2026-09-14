@@ -52,8 +52,6 @@ impl PacketHandler for ChunkPacket {
 
         if chunk.id >= total_chunks {
             if chunk.data.is_empty() {
-                info!("Computing end of file chunk validation response");
-
                 let mut file = database
                     .get_media(&content.id.clone())
                     .map_err(UploadError::FetchFailure)?;
@@ -75,8 +73,6 @@ impl PacketHandler for ChunkPacket {
                 let computed_hash = hasher.digest128();
 
                 if content.hash != computed_hash {
-                    info!("Final validation failure");
-
                     database.content.remove_by_id(&content.id);
                     database
                         .delete_media(&content.id)
@@ -84,8 +80,6 @@ impl PacketHandler for ChunkPacket {
 
                     return Err(UploadError::Hash(computed_hash, content.hash))?;
                 }
-
-                info!("Final validation success");
 
                 connection.send_packet(state, MessagePacket::ok())?;
 
