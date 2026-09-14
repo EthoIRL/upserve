@@ -42,17 +42,17 @@ pub fn start_client_listener(
                 };
 
                 if let Err(err) = stream.set_read_timeout(Some(Duration::from_secs(5))) {
-                    warn!("Failed to set stream read timeout ({})", err);
+                    warn!("[{}:{}] Failed to set stream read timeout ({})", peer_address.ip(), peer_address.port(), err);
                     continue;
                 }
 
                 if let Err(err) = stream.set_write_timeout(Some(Duration::from_secs(5))) {
-                    warn!("Failed to set stream write timeout ({})", err);
+                    warn!("[{}:{}] Failed to set stream write timeout ({})", peer_address.ip(), peer_address.port(), err);
                     continue;
                 }
 
                 if let Err(err) = stream.set_nodelay(true) {
-                    error!("Failed to disable Nagle's algorithm on new inbound connection");
+                    error!("[{}:{}] Failed to disable Nagle's algorithm on new inbound connection", peer_address.ip(), peer_address.port());
                     error!("{}", err);
                     continue;
                 };

@@ -7,7 +7,7 @@ use proto::ALLOWED_CHARACTERS;
 use proto::data::state::State;
 use std::fs::File;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -35,13 +35,32 @@ pub fn start_web_listener(
 
             match listener.accept() {
                 Ok((mut stream, _)) => {
+                    let peer_address = match stream.peer_addr() {
+                        Ok(addr) => addr,
+                        Err(err) => {
+                            warn!("Failed to get inbound connection ip address!");
+                            error!("{}", err);
+                            continue;
+                        }
+                    };
+
                     if let Err(err) = stream.set_read_timeout(Some(Duration::from_secs(5))) {
-                        warn!("failed to set stream read timeout ({})", err);
+                        warn!(
+                            "[{}:{}] Failed to set stream read timeout ({})",
+                            peer_address.ip(),
+                            peer_address.port(),
+                            err
+                        );
                         continue;
                     }
 
                     if let Err(err) = stream.set_write_timeout(Some(Duration::from_secs(5))) {
-                        warn!("failed to set stream write timeout ({})", err);
+                        warn!(
+                            "[{}:{}] Failed to set stream write timeout ({})",
+                            peer_address.ip(),
+                            peer_address.port(),
+                            err
+                        );
                         continue;
                     }
 
@@ -49,13 +68,20 @@ pub fn start_web_listener(
                     let server_state = server_state.clone();
                     thread::spawn(move || {
                         let Ok(stream_copy) = stream.try_clone() else {
-                            error!("failed to acquire stream copy");
+                            error!(
+                                "[{}:{}] Failed to acquire stream copy",
+                                peer_address.ip(),
+                                peer_address.port()
+                            );
                             return;
                         };
 
-                        if let Err(err) =
-                            handle_web_connection(stream_copy, server_state, server_database_clone)
-                        {
+                        if let Err(err) = handle_web_connection(
+                            stream_copy,
+                            peer_address,
+                            server_state,
+                            server_database_clone,
+                        ) {
                             if let Ok(addr) = stream.peer_addr() {
                                 error!("[{}:{}] {}", addr.ip(), addr.port(), err);
                             }
@@ -178,6 +204,7 @@ impl<'a> MediaRequest<'a> {
 
 pub fn handle_web_connection(
     mut stream: TcpStream,
+    peer_address: SocketAddr,
     server_state: Arc<State<ServerConfig>>,
     server_database: Arc<RwLock<UpserveDatabase>>,
 ) -> Result<(), MediaQueryError> {
@@ -190,29 +217,18 @@ pub fn handle_web_connection(
         .read_line(&mut line)?;
 
     if length == 0 {
-        return Err(MediaQueryError::Unknown)
+        return Err(MediaQueryError::Unknown);
     }
 
     let request = MediaRequest::parse(&line)?;
 
-    match stream.peer_addr() {
-        Ok(addr) => {
-            info!(
-                "[{}:{}] Connection requested media (ID: {}, Raw: {})",
-                addr.ip(),
-                addr.port(),
-                request.media_id,
-                request.raw
-            );
-        }
-        Err(err) => {
-            warn!(
-                "Failed to retrieve peer address during web request! ({})",
-                err
-            );
-            return Err(MediaQueryError::Unknown);
-        }
-    }
+    info!(
+        "[{}:{}] Connection requested media (ID: {}, Raw: {})",
+        peer_address.ip(),
+        peer_address.port(),
+        request.media_id,
+        request.raw
+    );
 
     let content = {
         let database = server_database.read();
@@ -225,7 +241,11 @@ pub fn handle_web_connection(
     };
 
     let Some(content_mime) = &content.mime else {
-        warn!("Content does not have mime computed!! Is it done uploading yet?");
+        warn!(
+            "[{}:{}] Content does not have mime computed!! Is it done uploading yet?",
+            peer_address.ip(),
+            peer_address.port()
+        );
         return Err(MediaQueryError::Unknown);
     };
 
@@ -266,6 +286,7 @@ pub fn handle_web_connection(
         _ => {
             write_raw_content(
                 &mut stream,
+                peer_address,
                 server_database,
                 &request,
                 &content,
@@ -278,6 +299,7 @@ pub fn handle_web_connection(
     if request.raw {
         write_raw_content(
             &mut stream,
+            peer_address,
             server_database,
             &request,
             &content,
@@ -327,6 +349,7 @@ pub fn handle_web_connection(
 
 fn write_raw_content(
     stream: &mut TcpStream,
+    peer_address: SocketAddr,
     server_database: Arc<RwLock<UpserveDatabase>>,
     request: &MediaRequest,
     content: &Content,
@@ -339,7 +362,11 @@ fn write_raw_content(
     }
 
     let Some(mime_type) = &content.mime else {
-        warn!("Content does not have mime computed!! Is it done uploading yet?");
+        warn!(
+            "[{}:{}] Content does not have mime computed!! Is it done uploading yet?",
+            peer_address.ip(),
+            peer_address.port()
+        );
         return Err(MediaQueryError::Unknown);
     };
 
