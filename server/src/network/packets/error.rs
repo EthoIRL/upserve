@@ -32,6 +32,9 @@ impl<T> From<PoisonError<T>> for GenericError {
 
 #[derive(Error, Debug)]
 pub enum UploadError {
+    #[error("Chunk is too large! What are you doing?")]
+    ChunkTooLarge,
+    
     #[error("Unknown or invalid key ({0})")]
     BadKey(u32),
 

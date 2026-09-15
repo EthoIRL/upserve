@@ -22,6 +22,11 @@ impl PacketHandler for ChunkPacket {
         server_database: &Arc<RwLock<UpserveDatabase>>,
     ) -> Result<(), GenericError> {
         let chunk: ChunkPacket = bitcode::decode(&data)?;
+        
+        if chunk.data.len() > CHUNK_SIZE as usize {
+            return Err(UploadError::ChunkTooLarge)?;
+        }
+        
         let database = server_database.read();
 
         let Some(content) = database.content.get_by_key(chunk.key) else {
