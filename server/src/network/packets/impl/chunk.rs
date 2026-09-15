@@ -22,7 +22,7 @@ impl PacketHandler for ChunkPacket {
         server_database: &Arc<RwLock<UpserveDatabase>>,
     ) -> Result<(), GenericError> {
         let chunk: ChunkPacket = bitcode::decode(&data)?;
-        let mut database = server_database.write();
+        let database = server_database.read();
 
         let Some(content) = database.content.get_by_key(chunk.key) else {
             return Err(UploadError::BadKey(chunk.key))?;
@@ -71,6 +71,9 @@ impl PacketHandler for ChunkPacket {
                 if content.hash != computed_hash {
                     let content_hash = content.hash.clone();
 
+                    drop(database);
+                    let mut database = server_database.write();
+                    
                     database.content.remove_by_id(&content_id);
                     database
                         .delete_media(&content_id)
@@ -99,6 +102,9 @@ impl PacketHandler for ChunkPacket {
         }
 
         if chunk.id == 0 {
+            drop(database);
+            let mut database = server_database.write();
+
             let Some(content) = database.content.get_by_id_mut(&content_id) else {
                 return Err(UploadError::Corruption)?;
             };
@@ -120,6 +126,8 @@ impl PacketHandler for ChunkPacket {
                     .unwrap_or("application/octet-stream".to_string()),
             );
         }
+
+        let database = server_database.read();
 
         let offset = (chunk.id as u64).wrapping_mul(CHUNK_SIZE);
         database
