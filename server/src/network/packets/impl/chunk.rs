@@ -1,4 +1,3 @@
-use std::io::Read;
 use crate::data::config::ServerConfig;
 use crate::data::content::ContentType;
 use crate::data::database::UpserveDatabase;
@@ -11,9 +10,9 @@ use proto::CHUNK_SIZE;
 use proto::data::state::{Connection, State};
 use proto::network::r#impl::chunk::ChunkPacket;
 use proto::network::r#impl::message::MessagePacket;
+use std::io::Read;
 use std::sync::Arc;
-use tracing::info;
-use xxhash_rust::xxh3::{xxh3_64, Xxh3};
+use xxhash_rust::xxh3::{Xxh3, xxh3_64};
 
 impl PacketHandler for ChunkPacket {
     fn handle(
@@ -29,7 +28,7 @@ impl PacketHandler for ChunkPacket {
             return Err(UploadError::BadKey(chunk.key))?;
         };
 
-        let content = content.clone();
+        let content_id = content.id.clone();
 
         let upload_delta = Utc::now().timestamp_millis() - content.upload_date;
 
@@ -45,15 +44,12 @@ impl PacketHandler for ChunkPacket {
             return Err(UploadError::Timeout)?;
         }
 
-        let total_chunks = content.chunks
-            .len()
-            .try_into()
-            .unwrap_or(u32::MAX);
+        let total_chunks = content.chunks.len().try_into().unwrap_or(u32::MAX);
 
         if chunk.id >= total_chunks {
             if chunk.data.is_empty() {
                 let mut file = database
-                    .get_media(&content.id.clone())
+                    .get_media(&content.id)
                     .map_err(UploadError::FetchFailure)?;
 
                 let mut buffer = vec![0u8; CHUNK_SIZE as usize];
@@ -62,23 +58,25 @@ impl PacketHandler for ChunkPacket {
                     let Ok(length) = file.read(&mut buffer) else {
                         return Err(UploadError::Corruption)?;
                     };
-                    
+
                     if length == 0 {
                         break;
                     };
-                    
+
                     hasher.update(&buffer[..length]);
                 }
 
                 let computed_hash = hasher.digest128();
 
                 if content.hash != computed_hash {
-                    database.content.remove_by_id(&content.id);
+                    let content_hash = content.hash.clone();
+
+                    database.content.remove_by_id(&content_id);
                     database
-                        .delete_media(&content.id)
+                        .delete_media(&content_id)
                         .map_err(UploadError::DeletionFailure)?;
 
-                    return Err(UploadError::Hash(computed_hash, content.hash))?;
+                    return Err(UploadError::Hash(computed_hash, content_hash))?;
                 }
 
                 connection.send_packet(state, MessagePacket::ok())?;
@@ -88,9 +86,20 @@ impl PacketHandler for ChunkPacket {
 
             return Err(UploadError::ChunkMismatch(total_chunks, chunk.id))?;
         }
-        
+
+        let chunk_id = chunk.id.try_into().unwrap_or(usize::MAX);
+
+        let Some(chunk_hash) = content.chunks.get(chunk_id) else {
+            return Err(UploadError::Corruption)?;
+        };
+
+        let computed_hash = xxh3_64(&chunk.data);
+        if *chunk_hash != computed_hash {
+            return Err(UploadError::CorruptChunk(*chunk_hash, computed_hash))?;
+        }
+
         if chunk.id == 0 {
-            let Some(content) = database.content.get_by_id_mut(&content.id) else {
+            let Some(content) = database.content.get_by_id_mut(&content_id) else {
                 return Err(UploadError::Corruption)?;
             };
 
@@ -112,20 +121,9 @@ impl PacketHandler for ChunkPacket {
             );
         }
 
-        let chunk_id = chunk.id.try_into().unwrap_or(usize::MAX);
-
-        let Some(chunk_hash) = content.chunks.get(chunk_id) else {
-            return Err(UploadError::Corruption)?;
-        };
-
-        let computed_hash = xxh3_64(&chunk.data);
-        if *chunk_hash != computed_hash {
-            return Err(UploadError::CorruptChunk(*chunk_hash, computed_hash))?;
-        }
-
         let offset = (chunk.id as u64).wrapping_mul(CHUNK_SIZE);
         database
-            .save_media_chunk(&content.id, offset, chunk.data)
+            .save_media_chunk(&content_id, offset, chunk.data)
             .map_err(UploadError::ChunkFailure)?;
 
         connection.send_packet(state, MessagePacket::ok())?;
