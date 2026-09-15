@@ -72,6 +72,7 @@ impl PacketHandler for ChunkPacket {
 
                     hasher.update(&buffer[..length]);
                 }
+                drop(file);
 
                 let computed_hash = hasher.digest128();
                 let content_hash = content.hash.clone();
