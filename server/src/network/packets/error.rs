@@ -53,6 +53,9 @@ pub enum UploadError {
     #[error("Chunk remote chunk hash does not match computed (S:{0} != C:{1})")]
     CorruptChunk(u64, u64),
 
+    #[error("Mime already computed! What are you doing?")]
+    MimeAlreadyComputed,
+    
     #[error("Chunk failed to save to disk")]
     ChunkFailure(FileError),
 

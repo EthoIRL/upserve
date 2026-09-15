@@ -121,6 +121,10 @@ impl PacketHandler for ChunkPacket {
             let Some(content) = database.content.get_by_id_mut(&content_id) else {
                 return Err(UploadError::Corruption)?;
             };
+            
+            if content.r#type.is_some() || content.mime.is_some() {
+                return Err(UploadError::MimeAlreadyComputed)?;
+            }
 
             let mime = infer::get(&chunk.data);
             content.r#type = Some(match mime {
