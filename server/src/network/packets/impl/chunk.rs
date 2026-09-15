@@ -10,6 +10,8 @@ use proto::CHUNK_SIZE;
 use proto::data::state::{Connection, State};
 use proto::network::r#impl::chunk::ChunkPacket;
 use proto::network::r#impl::message::MessagePacket;
+use rand::RngExt;
+use rand::prelude::StdRng;
 use std::io::Read;
 use std::sync::Arc;
 use xxhash_rust::xxh3::{Xxh3, xxh3_64};
@@ -22,11 +24,11 @@ impl PacketHandler for ChunkPacket {
         server_database: &Arc<RwLock<UpserveDatabase>>,
     ) -> Result<(), GenericError> {
         let chunk: ChunkPacket = bitcode::decode(&data)?;
-        
+
         if chunk.data.len() > CHUNK_SIZE as usize {
             return Err(UploadError::ChunkTooLarge)?;
         }
-        
+
         let database = server_database.read();
 
         let Some(content) = database.content.get_by_key(chunk.key) else {
@@ -72,13 +74,12 @@ impl PacketHandler for ChunkPacket {
                 }
 
                 let computed_hash = hasher.digest128();
+                let content_hash = content.hash.clone();
 
-                if content.hash != computed_hash {
-                    let content_hash = content.hash.clone();
+                drop(database);
+                let mut database = server_database.write();
 
-                    drop(database);
-                    let mut database = server_database.write();
-                    
+                if content_hash != computed_hash {
                     database.content.remove_by_id(&content_id);
                     database
                         .delete_media(&content_id)
@@ -86,6 +87,13 @@ impl PacketHandler for ChunkPacket {
 
                     return Err(UploadError::Hash(computed_hash, content_hash))?;
                 }
+
+                let Some(content) = database.content.get_by_id_mut(&content_id) else {
+                    return Err(UploadError::Corruption)?;
+                };
+
+                let mut rand: StdRng = rand::make_rng();
+                content.key = rand.random();
 
                 connection.send_packet(state, MessagePacket::ok())?;
 
