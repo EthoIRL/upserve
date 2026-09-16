@@ -3,7 +3,6 @@ use crate::data::config::ClientConfig;
 use crate::utils::source::Source;
 use crate::utils::zip::zip_directory;
 use clap_derive::Args;
-use comfy_table::modifiers::UTF8_ROUND_CORNERS;
 use comfy_table::presets::UTF8_FULL_CONDENSED;
 use comfy_table::{Attribute, Cell, Color, ContentArrangement, Table};
 use human_bytes::human_bytes;
@@ -38,8 +37,7 @@ impl Command for UploadCommand {
     ) -> Result<(), CommandError> {
         let mut table = Table::new();
         table
-            .load_preset(UTF8_FULL_CONDENSED)
-            .apply_modifier(UTF8_ROUND_CORNERS)
+            .load_style(UTF8_FULL_CONDENSED.with_rounded_corners())
             .set_content_arrangement(ContentArrangement::Dynamic)
             .set_header(vec![
                 Cell::new("Status").add_attribute(Attribute::Bold),
