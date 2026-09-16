@@ -81,12 +81,14 @@ The server has no commands and is fully configured via the toml file
 ```toml
 master = "0.0.0.0:6242"
 shared_secret = "upserve-default-password-change!"
+domains = ["https://example.com"]
 connections = 4
 queue = 128
 ```
 
 - [master] The remote server's connection route, used when any command is performed
 - [shared_secret] Symmetric key used for encryption, both sides must use the same key (Acts as derived auth)
+- [domains] Displays Domain + ID when retrieving a list of all uploads (e.g. https://example.com/ID_HERE)
 - [connections] Number of symmetric connections to the remote server (multithreaded uploading)
 - [queue] Number of outbound packets at a singular time (Higher queue = Higher **potential** memory usage)
 

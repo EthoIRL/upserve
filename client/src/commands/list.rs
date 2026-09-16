@@ -42,32 +42,51 @@ impl Command for ListCommand {
                     }
 
                     let mut table = Table::new();
+
+                    let mut table_headers = vec![
+                        Cell::new("ID")
+                            .fg(Color::Cyan)
+                            .add_attribute(Attribute::Bold),
+                        Cell::new("Name").add_attribute(Attribute::Bold),
+                        Cell::new("Size").add_attribute(Attribute::Bold),
+                        Cell::new("Type").add_attribute(Attribute::Bold),
+                        Cell::new("Creation (local)").add_attribute(Attribute::Bold),
+                    ];
+
+                    if !state.config.domains.is_empty() {
+                        table_headers.push(Cell::new("Sites").add_attribute(Attribute::Bold))
+                    }
+                    
                     table
                         .load_preset(UTF8_FULL_CONDENSED)
                         .apply_modifier(UTF8_ROUND_CORNERS)
                         .set_content_arrangement(ContentArrangement::Dynamic)
-                        .set_header(vec![
-                            Cell::new("ID")
-                                .fg(Color::Cyan)
-                                .add_attribute(Attribute::Bold),
-                            Cell::new("Name").add_attribute(Attribute::Bold),
-                            Cell::new("Size").add_attribute(Attribute::Bold),
-                            Cell::new("Type").add_attribute(Attribute::Bold),
-                            Cell::new("Creation (local)").add_attribute(Attribute::Bold),
-                        ]);
+                        .set_header(table_headers);
 
                     let total_size = list.content.iter().map(|m| m.size as f64).sum::<f64>();
 
                     for content in &list.content {
                         let ts = Local.timestamp_millis_opt(content.upload_date).unwrap();
 
-                        table.add_row(vec![
+                        let mut row = vec![
                             Cell::new(&content.id).fg(Color::Cyan),
                             Cell::new(content.name.clone()),
                             Cell::new(human_bytes(content.size as f64)).fg(Color::Green),
                             Cell::new(&content.mime),
                             Cell::new(ts.format("%F %R").to_string()),
-                        ]);
+                        ];
+
+                        if !state.config.domains.is_empty() {
+                            let domains = state.config.domains
+                                .iter()
+                                .map(|domain| format!("{}/{}", domain, content.id))
+                                .collect::<Vec<String>>()
+                                .join(", ");
+                            
+                            row.push(Cell::new(domains));
+                        }
+
+                        table.add_row(row);
                     }
 
                     table.add_row(vec![

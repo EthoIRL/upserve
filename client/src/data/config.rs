@@ -8,6 +8,9 @@ pub struct ClientConfig {
 
     // Any string; can be treated like a password.
     pub shared_secret: String,
+    
+    // List of domains that point to the UpServe Web
+    pub domains: Vec<String>,
 
     #[serde(flatten)]
     pub upload: Upload,
@@ -27,6 +30,7 @@ impl Default for ClientConfig {
         ClientConfig {
             master: SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 6242),
             shared_secret: String::from("upserve-default-password-change!"),
+            domains: Vec::new(),
             upload: Upload {
                 connections: 4,
                 queue: 128,
