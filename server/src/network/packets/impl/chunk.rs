@@ -74,8 +74,9 @@ impl PacketHandler for ChunkPacket {
 
         let content_size = content.size.saturating_div(1_000_000) as i64;
 
-        let upload_timeout = (BASE_TIMEOUT
-            + content_size * state.config.upload.time_per_mb.as_millis() as i64)
+        let upload_timeout = BASE_TIMEOUT
+            .checked_add(content_size.saturating_mul(state.config.upload.time_per_mb.as_millis() as i64))
+            .ok_or(UploadError::Corruption)?
             .min(state.config.upload.max_timeout.as_millis() as i64);
 
         if upload_delta >= upload_timeout {
