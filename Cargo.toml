@@ -12,7 +12,7 @@ proto = { path = "proto" }
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
 thiserror = "2.0.20"
-xxhash-rust = { version = "0.8.15", features = ["xxh3", "const_xxh3"] }
+xxhash-rust = { version = "0.8.18", features = ["xxh3", "const_xxh3"] }
 chrono = { version = "0.4.44", default-features = false, features = ["std", "now", "clock"] }
 bitcode = "0.6.9"
 ctrlc = "3.5.2"
