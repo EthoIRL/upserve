@@ -26,7 +26,7 @@ impl PacketHandler for ChunkPacket {
         let chunk: ChunkPacket = bitcode::decode(&data)?;
 
         if chunk.data.len() > CHUNK_SIZE as usize {
-            return Err(UploadError::ChunkTooLarge)?;
+            return Err(UploadError::ChunkSizeUnexpected)?;
         }
 
         let database = server_database.read();
@@ -34,6 +34,35 @@ impl PacketHandler for ChunkPacket {
         let Some(content) = database.content.get_by_key(chunk.key) else {
             return Err(UploadError::BadKey(chunk.key))?;
         };
+
+        let expected_size = match chunk.id {
+            u32::MAX => 0,
+            _ => {
+                let id_chunks = u32::try_from(content.chunks.len())
+                    .map_err(|_| UploadError::Corruption)?
+                    .checked_sub(1)
+                    .ok_or(UploadError::Corruption)?;
+
+                match chunk.id == id_chunks {
+                    true => {
+                        let size_remainder = content
+                            .size
+                            .checked_rem(CHUNK_SIZE)
+                            .ok_or(UploadError::Corruption)?;
+
+                        match size_remainder {
+                            0 => CHUNK_SIZE as usize,
+                            _ => usize::try_from(size_remainder).map_err(|_| UploadError::Corruption)?,
+                        }
+                    }
+                    false => CHUNK_SIZE as usize,
+                }
+            }
+        };
+
+        if chunk.data.len() != expected_size {
+            return Err(UploadError::ChunkSizeUnexpected)?;
+        }
 
         let content_id = content.id.clone();
 
@@ -158,7 +187,7 @@ impl PacketHandler for ChunkPacket {
             .ok_or(UploadError::Corruption)?;
 
         if end_size > content_size {
-            return Err(UploadError::ChunkTooLarge)?;
+            return Err(UploadError::ChunkSizeUnexpected)?;
         }
 
         database
