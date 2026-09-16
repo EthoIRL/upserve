@@ -35,15 +35,13 @@ impl PacketHandler for ChunkPacket {
             return Err(UploadError::BadKey(chunk.key))?;
         };
 
-        let total_chunks = u32::try_from(content.chunks.len())
-            .map_err(|_| UploadError::Corruption)?;
+        let total_chunks =
+            u32::try_from(content.chunks.len()).map_err(|_| UploadError::Corruption)?;
 
         let expected_size = match chunk.id {
             u32::MAX => 0,
             _ => {
-                let id_chunks = total_chunks
-                    .checked_sub(1)
-                    .ok_or(UploadError::Corruption)?;
+                let id_chunks = total_chunks.checked_sub(1).ok_or(UploadError::Corruption)?;
 
                 match chunk.id == id_chunks {
                     true => {
@@ -54,7 +52,8 @@ impl PacketHandler for ChunkPacket {
 
                         match size_remainder {
                             0 => CHUNK_SIZE as usize,
-                            _ => usize::try_from(size_remainder).map_err(|_| UploadError::Corruption)?,
+                            _ => usize::try_from(size_remainder)
+                                .map_err(|_| UploadError::Corruption)?,
                         }
                     }
                     false => CHUNK_SIZE as usize,
@@ -75,7 +74,9 @@ impl PacketHandler for ChunkPacket {
         let content_size = content.size.saturating_div(1_000_000) as i64;
 
         let upload_timeout = BASE_TIMEOUT
-            .checked_add(content_size.saturating_mul(state.config.upload.time_per_mb.as_millis() as i64))
+            .checked_add(
+                content_size.saturating_mul(state.config.upload.time_per_mb.as_millis() as i64),
+            )
             .ok_or(UploadError::Corruption)?
             .min(state.config.upload.max_timeout.as_millis() as i64);
 
@@ -134,8 +135,7 @@ impl PacketHandler for ChunkPacket {
             return Err(UploadError::ChunkMismatch(total_chunks, chunk.id))?;
         }
 
-        let chunk_id = usize::try_from(chunk.id)
-            .map_err(|_| UploadError::Corruption)?;
+        let chunk_id = usize::try_from(chunk.id).map_err(|_| UploadError::Corruption)?;
 
         let Some(chunk_hash) = content.chunks.get(chunk_id) else {
             return Err(UploadError::Corruption)?;
