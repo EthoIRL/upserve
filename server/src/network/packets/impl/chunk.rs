@@ -115,6 +115,8 @@ impl PacketHandler for ChunkPacket {
             return Err(UploadError::CorruptChunk(*chunk_hash, computed_hash))?;
         }
 
+        let content_size = content.size.clone();
+
         if chunk.id == 0 {
             drop(database);
             let mut database = server_database.write();
@@ -122,7 +124,7 @@ impl PacketHandler for ChunkPacket {
             let Some(content) = database.content.get_by_id_mut(&content_id) else {
                 return Err(UploadError::Corruption)?;
             };
-            
+
             if content.r#type.is_some() || content.mime.is_some() {
                 return Err(UploadError::MimeAlreadyComputed)?;
             }
@@ -147,7 +149,18 @@ impl PacketHandler for ChunkPacket {
 
         let database = server_database.read();
 
-        let offset = (chunk.id as u64).wrapping_mul(CHUNK_SIZE);
+        let offset = (chunk.id as u64)
+            .checked_mul(CHUNK_SIZE)
+            .ok_or(UploadError::Corruption)?;
+
+        let end_size = offset
+            .checked_add(chunk.data.len() as u64)
+            .ok_or(UploadError::Corruption)?;
+
+        if end_size > content_size {
+            return Err(UploadError::ChunkTooLarge)?;
+        }
+
         database
             .save_media_chunk(&content_id, offset, chunk.data)
             .map_err(UploadError::ChunkFailure)?;
