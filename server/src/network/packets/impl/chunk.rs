@@ -35,11 +35,13 @@ impl PacketHandler for ChunkPacket {
             return Err(UploadError::BadKey(chunk.key))?;
         };
 
+        let total_chunks = u32::try_from(content.chunks.len())
+            .map_err(|_| UploadError::Corruption)?;
+
         let expected_size = match chunk.id {
             u32::MAX => 0,
             _ => {
-                let id_chunks = u32::try_from(content.chunks.len())
-                    .map_err(|_| UploadError::Corruption)?
+                let id_chunks = total_chunks
                     .checked_sub(1)
                     .ok_or(UploadError::Corruption)?;
 
@@ -79,8 +81,6 @@ impl PacketHandler for ChunkPacket {
         if upload_delta >= upload_timeout {
             return Err(UploadError::Timeout)?;
         }
-
-        let total_chunks = content.chunks.len().try_into().unwrap_or(u32::MAX);
 
         if chunk.id >= total_chunks {
             if chunk.data.is_empty() {
@@ -133,7 +133,8 @@ impl PacketHandler for ChunkPacket {
             return Err(UploadError::ChunkMismatch(total_chunks, chunk.id))?;
         }
 
-        let chunk_id = chunk.id.try_into().unwrap_or(usize::MAX);
+        let chunk_id = usize::try_from(chunk.id)
+            .map_err(|_| UploadError::Corruption)?;
 
         let Some(chunk_hash) = content.chunks.get(chunk_id) else {
             return Err(UploadError::Corruption)?;
