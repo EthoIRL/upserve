@@ -8,11 +8,10 @@ bitcode = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }
 chrono = { workspace = true }
-ctrlc = { workspace = true }
-serde = { version = "1.0.228", features = ["derive"] }
-toml = "1.1.2+spec-1.1.0"
+rand = { workspace = true }
+serde = { workspace = true }
+toml = "1.1.6"
 aes = "0.8.4" 
 sha2 = "0.11.0"
 aes-gcm = "0.10.3"
 hex = "0.4.3"
-rand = { version = "0.10.1", default-features = false, features = ["std", "std_rng", "sys_rng"] }

@@ -16,14 +16,15 @@ A lightweight CLI-based file hosting service written in Rust. Supports a super-b
 - Lightweight HTTP server for file access and serving
 - OpenGraph metadata support for shared links (Discord)
 - AES-256-GCM encrypted CLI communications with protocol hardening
-- Self-contained binaries (Server + Client)
+- Self-contained binaries (Server + Client) (<4MB Combined)
 - Lightweight cli-based [Open-MediaServer](https://github.com/StrateimTech/Open-MediaServer) alternative 
 - Uploads fully unlisted until shared (Privacy first) 
+- Multithreaded uploading for maximum transfer rate
+- Upload fault detection & auto-zipping directories
 - Bare bones!
 
 # Limitations (Current.)
-- [ ] Client uploads are synchronous
-- [ ] Upload fault detection
+- [ ] User accounts
 
 # Quickstart
 UpServe uses a client-server model, most of the heaving lifting is done server side with minimal impact for the client.
@@ -80,12 +81,16 @@ The server has no commands and is fully configured via the toml file
 ```toml
 master = "0.0.0.0:6242"
 shared_secret = "upserve-default-password-change!"
-ids = [4, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-+~"]
+domains = ["https://example.com"]
+connections = 4
+queue = 128
 ```
 
 - [master] The remote server's connection route, used when any command is performed
 - [shared_secret] Symmetric key used for encryption, both sides must use the same key (Acts as derived auth)
-- [ids] Characters allowed in id generation and the length
+- [domains] Displays Domain + ID when retrieving a list of all uploads (e.g. https://example.com/ID_HERE)
+- [connections] Number of symmetric connections to the remote server (multithreaded uploading)
+- [queue] Number of outbound packets at a singular time (Higher queue = Higher **potential** memory usage)
 
 ### Server
 
@@ -95,7 +100,16 @@ master = "127.0.0.1:6242"
 web = "0.0.0.0:8082"
 open_graph_url = "0.0.0.0:8082"
 database_location = "./db"
+
+[upload]
 max_file_mb = 750
+max_timeout = "5m"
+time_per_mb = "300ms"
+
+[upload.id]
+length = 4
+type = "ascii"
+set = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-._~!$&'()*+,;=:@%"
 ```
 
 - [shared_secret] Symmetric key used for encryption, both sides must use the same key (Acts as derived auth)
@@ -103,6 +117,10 @@ max_file_mb = 750
 - [web] The server's requested ip/port for accessing the web ui 
 - [database_location] Location of the database directory
 - [max_file_mb] Maximum singular file size allowed in mb [Use: ```None``` for unlimited]
+- [max_timeout] Maximum allowed timeout for incoming chucked uploads
+- [time_per_mb] Timeout increase per mb for incoming chunked uploads
+- [length] length for random generated ids 
+- [set] Characters allowed in id generation
 
 # Logging
 
@@ -113,7 +131,7 @@ RUST_LOG=error ./client
 
 # Trust
 
-The client and server operate in mutual trust with each other. Do not treat the CLI interface as a public service without auditing/hardening the code, it is intended for somewhat trusted individuals.
+The client and server operate in semi-mutual trust with each other. Do not treat the CLI interface as a public service, it is intended for somewhat trusted individuals.
 
 # Contributing
 Pull request and issue contributions are very welcome. Please feel free to suggest changes in PRs/Issues :)

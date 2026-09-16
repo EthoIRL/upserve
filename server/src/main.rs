@@ -1,26 +1,25 @@
+use crate::data::config::ServerConfig;
+use crate::data::database;
+use crate::data::database::{CheckpointOptions, UpserveDatabase};
+use crate::network::{server, web};
+use parking_lot::RwLock;
+use proto::data::config;
+use proto::data::state::State;
 use std::env;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
-use parking_lot::RwLock;
 use tracing::{error, info};
 use tracing_subscriber::FmtSubscriber;
-use proto::data::config;
-use proto::data::config::ServerConfig;
-use proto::data::state::State;
-use crate::data::database;
-use crate::data::database::{CheckpointOptions, UpserveDatabase};
-use crate::network::{server, web};
 
-pub mod network;
 pub mod data;
+pub mod network;
 
 fn main() {
     tracing::subscriber::set_global_default(FmtSubscriber::new())
         .expect("Failed to set default tracing subscriber.");
 
-    let current_directory = env::current_dir()
-        .expect("failed to get current directory.");
+    let current_directory = env::current_dir().expect("failed to get current directory.");
 
     let config: ServerConfig = match config::load_config(current_directory.join("config.toml")) {
         Ok(config) => config,
@@ -42,8 +41,7 @@ fn main() {
     let database_checkpoints = CheckpointOptions::new(Duration::from_mins(1));
     database::background_checkpoints(database.clone(), database_checkpoints);
 
-    let secret = config.shared_secret.clone();
-    let server_state = Arc::new(State::new(config, secret));
+    let server_state = Arc::new(State::new(config));
 
     setup_shutdown_handler(server_state.clone(), database.clone());
 
@@ -58,7 +56,10 @@ fn main() {
     }
 }
 
-pub fn setup_shutdown_handler(server_state: Arc<State<ServerConfig>>, server_database: Arc<RwLock<UpserveDatabase>>) {
+pub fn setup_shutdown_handler(
+    server_state: Arc<State<ServerConfig>>,
+    server_database: Arc<RwLock<UpserveDatabase>>,
+) {
     ctrlc::set_handler(move || {
         info!("Shutting down gracefully...");
         server_state.running.store(false, Ordering::SeqCst);
@@ -67,8 +68,12 @@ pub fn setup_shutdown_handler(server_state: Arc<State<ServerConfig>>, server_dat
         info!("{} files saved to disk!", database.content.len());
 
         if let Err(err) = database.save_to_disk() {
-            error!("Failed to save database to disk! (catastrophic error!) ({})", err);
+            error!(
+                "Failed to save database to disk! (catastrophic error!) ({})",
+                err
+            );
             return;
         };
-    }).expect("Error setting Ctrl-C handler");
+    })
+    .expect("Error setting Ctrl-C handler");
 }

@@ -19,4 +19,8 @@ chrono = { workspace = true }
 bitcode = { workspace = true }
 xxhash-rust = { workspace = true }
 ctrlc = { workspace = true }
+rand = { workspace = true }
+serde = { workspace = true }
 parking_lot = "0.12.5"
+infer = "0.22.0"
+humantime-serde = "1.1.1"
