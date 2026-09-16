@@ -106,8 +106,7 @@ time_per_mb = "300ms"
 
 [upload.id]
 length = 4
-
-[upload.id.type.Ascii]
+type = "ascii"
 set = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-._~!$&'()*+,;=:@%"
 ```
 

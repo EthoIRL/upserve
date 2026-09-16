@@ -108,10 +108,13 @@ impl Validation for ServerConfig {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Id {
     pub length: usize,
+
+    #[serde(flatten)]
     pub r#type: IdType,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(tag = "type", rename_all = "lowercase")]
 pub enum IdType {
     Ascii { set: String },
     Unicode,
